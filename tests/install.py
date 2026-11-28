@@ -73,12 +73,23 @@ def main():
         env2 = dict(os.environ, HOME=str(home2), LARYNX_NO_OPEN="1", LARYNX_KEYCHAIN=str(kc), LARYNX_KEYCHAIN_PASSWORD="larynx-test")
         env2.pop("LARYNX_SIGN", None)
         reqs, outs = [], []
-        for _ in range(2):
-            r2 = subprocess.run(["zsh", str(ROOT / "scripts/install.sh")], env=env2, capture_output=True, text=True, timeout=1800)
-            outs.append(r2.stdout + r2.stderr)
-            app2 = home2 / "Applications/Larynx.app"
-            req = subprocess.run(["codesign", "-d", "-r-", str(app2)], capture_output=True, text=True)
-            reqs.append(r2.returncode == 0 and (req.stdout + req.stderr) or "")
+        # On CI's Macs codesign found no identity in a keychain that wasn't on the user's list (Nov 28); a real login
+        # keychain always is. So on CI's throwaway Mac the test keychain goes on the list for the two builds, and comes
+        # off after. Never on a developer's Mac.
+        on_ci = bool(os.environ.get("CI"))
+        if on_ci:
+            current = [k.strip().strip('"') for k in listed.split()]
+            subprocess.run(["security", "list-keychains", "-d", "user", "-s", str(kc), *current], check=True)
+        try:
+            for _ in range(2):
+                r2 = subprocess.run(["zsh", str(ROOT / "scripts/install.sh")], env=env2, capture_output=True, text=True, timeout=1800)
+                outs.append(r2.stdout + r2.stderr)
+                app2 = home2 / "Applications/Larynx.app"
+                req = subprocess.run(["codesign", "-d", "-r-", str(app2)], capture_output=True, text=True)
+                reqs.append(r2.returncode == 0 and (req.stdout + req.stderr) or "")
+        finally:
+            if on_ci:
+                subprocess.run(["security", "list-keychains", "-d", "user", "-s", *current], check=True)
         designated = [next((l for l in x.splitlines() if l.startswith("designated")), "") for x in reqs]
         check("Making a free signing certificate" in outs[0] and "Making a free signing certificate" not in outs[1],
               "the installer makes the certificate once, before the first build")
@@ -86,7 +97,7 @@ def main():
         check(all("certificate leaf" in d for d in designated) and designated[0] == designated[1],
               "install and update carry the same certificate signature, so macOS keeps the permissions")
         check(subprocess.run(["security", "list-keychains", "-d", "user"], capture_output=True, text=True).stdout == listed,
-              "this Mac's keychain list is untouched")
+              "this Mac's keychain list is as it was")
         if not (all("certificate leaf" in d for d in designated) and designated[0] == designated[1]):
             ids = subprocess.run(["security", "find-identity", "-p", "codesigning", str(kc)], capture_output=True, text=True)
             print("\n--- certificate install output\n" + outs[-1][-2000:] + "\n" + "\n".join(designated) + "\n" + ids.stdout + ids.stderr)
