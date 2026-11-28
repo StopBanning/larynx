@@ -111,6 +111,9 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
         session.style = dictationStyle(key: activeHotkey?.pressedKey)
         // Which key started it (no text): a macro pad or a keyboard without some keys makes this the only way to know.
         log("dictation key: \(activeHotkey?.pressedKey?.label ?? "?")\(session.style == .professional ? ", professional" : "")")
+        // Wake the speech model while you talk: after a pause it sleeps, and a short dictation would wait for it.
+        // Started before the microphone, which itself takes 0.1 to 1.2 s to open after a pause on a busy Mac (Nov 28).
+        if inApp { Task.detached(priority: .userInitiated) { await transcriber.warmUp() } }
         let micStart = Date()
         do { try recorder.start() } catch {
             session.reset(); log("microphone would not open: \(error)")
@@ -120,8 +123,6 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
             return
         }
         let micMs = ms(since: micStart)
-        // Wake the speech model while you talk: after a pause it sleeps, and a short dictation would wait for it.
-        if inApp { Task.detached(priority: .userInitiated) { await transcriber.warmUp() } }
         if let problem = recorder.lastStartProblem { log("microphone: \(problem)"); recorder.lastStartProblem = nil }
         session.timing.micMs = micMs
         if let pid = session.target?.processIdentifier { session.timing.accessibilityWasOff = !AccessibilityModes.isHeld(pid: pid) }
@@ -215,12 +216,11 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
             do {
                 let screen = session.contextTerms
                 var result = try await finish(samples, clean: wantsClean, mode: mode, style: session.style)
-                let pending = await saving.value
                 session.timing.asrMs = result.asrMs
                 session.timing.cleanMs = result.totalMs - result.asrMs
                 let text = result.text
                 guard !text.isEmpty else {
-                    History.shared.discard(pending)
+                    History.shared.discard(await saving.value)
                     if session.shouldPresent { Pill.shared.message("Didn't catch that", symbol: "ear", seconds: 1.2); setStatus("Heard nothing") }
                     log("heard nothing in \(result.audioSeconds) s of audio (mic muted, or Microphone permission missing?)")
                     return
@@ -228,7 +228,7 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
                 guard session.state.deliver() else { return }
                 // "Scratch that" on its own, soon after a dictation into the same app: undo that dictation instead.
                 if Undo.isCommand(text), let last = Undo.last, last.matches(app) {
-                    History.shared.discard(pending)
+                    History.shared.discard(await saving.value)
                     Undo.perform(last)
                     if session.shouldPresent { Pill.shared.message("Undid the last dictation", symbol: "arrow.uturn.backward", seconds: 1.5); setStatus("Ready") }
                     return
@@ -241,6 +241,11 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
                 if let sent = Inserter.lastPasteSent { session.timing.keyUpToPasteMs = Int(sent.timeIntervalSince(keyUp) * 1000) }
                 session.timing.reason = delivery.reason
                 ListenSession.lastDelivered = Date()
+                // The save to History finishes after the paste, not before it: on a Mac short of memory the disk is
+                // busy moving memory, and the paste used to wait for the save (Nov 28).
+                let saveWait = Date()
+                let pending = await saving.value
+                if ms(since: saveWait) > 100 { log("the save to History finished \(ms(since: saveWait)) ms after the words were delivered") }
                 await addContextShadow(&result, screen: screen)
                 // Off the main thread: encoding the kept audio and writing the row take 15-50 ms, and the talk key is
                 // heard on the main thread.

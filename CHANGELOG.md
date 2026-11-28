@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Faster first dictation after a pause on a Mac short of memory.** On a 16 GB Mac with its swap nearly full, macOS moves an idle Larynx's memory to disk, and in the developer's log about 1 dictation in 10 then ran every step 4 to 5 times slower, mostly after an idle stretch. Two changes: the speech model now starts waking the moment the talk key goes down, before the microphone opens, which itself took up to 1.2 s after a pause; and the paste no longer waits for the save to History, which shares the disk with all that memory moving. A new test, `tests/squeeze.py`, measures the first dictation after a minute idle while macOS has Larynx mostly on disk: 125 ms median and 657 ms at worst with no warm-up, 45 ms and 95 ms with it. Warming up cleanup and the word checks as well was tried and measured no better, so it isn't done.
+
 - **One talk key, picked at setup.** New users choose Right Option (recommended), Right Command or Fn in the setup window, with a note on what each one also does: right-hand ⌘ shortcuts briefly start and cancel a dictation, and Fn is also Apple's Globe key. It used to be all three at once. Anyone already set up keeps the three keys they had; Settings still allows several.
 
 - **macOS 15 is now tested, and old developer tools get a plain message.** A Mac on macOS 15 with up-to-date developer tools (version 26) now builds and installs Larynx in the automatic checks. With older tools (Swift 6.1 or earlier) the build used to fail after a long wait with a message about "traits"; the installer now checks first and says which update to install.

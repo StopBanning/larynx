@@ -230,9 +230,9 @@ public actor Transcriber {
 
     /// Wakes both models on half a second of near-silence and throws the result away, so the dictation that just
     /// started doesn't pay for a sleeping Neural Engine (up to a second on a short dictation after a pause).
-    /// Skipped when a model ran in the last few seconds.
-    public func warmUp() async {
-        guard manager != nil || unified != nil, Date().timeIntervalSince(lastRun) > 4 else { return }
+    /// Skipped when a model ran in the last few seconds; returns whether it ran.
+    @discardableResult public func warmUp() async -> Bool {
+        guard manager != nil || unified != nil, Date().timeIntervalSince(lastRun) > 4 else { return false }
         lastRun = Date()
         let quiet = [Float](repeating: 0.0005, count: Int(Recorder.sampleRate / 2))
         let pass = sideBySide
@@ -244,6 +244,7 @@ public actor Transcriber {
         }
         await keyword
         lastRun = Date()
+        return true
     }
 
     /// The standing terms plus `extra` (names from the screen), ready to rescore with. Built outside the actor's

@@ -69,6 +69,10 @@ func runServe() async {
                 body["event"] = "result"
                 reply(body)
             } catch { reply(["event": "error", "message": "\(error)"]) }
+        case "warm":
+            // The warm-up the app runs at key-down, for timing tests (tests/squeeze.py).
+            let ran = await transcriber.warmUp()
+            reply(["event": "warmed", "ran": ran])
         case "status":
             reply(["event": "status", "loaded": await transcriber.isLoaded, "recording": recorder.isRecording,
                    "rewriteAvailable": Cleaner.isAvailable, "pasteAllowed": Inserter.isTrusted])
