@@ -88,7 +88,8 @@ def main():
         check(subprocess.run(["security", "list-keychains", "-d", "user"], capture_output=True, text=True).stdout == listed,
               "this Mac's keychain list is untouched")
         if not (all("certificate leaf" in d for d in designated) and designated[0] == designated[1]):
-            print("\n--- certificate install output\n" + outs[-1][-2000:] + "\n" + "\n".join(designated))
+            ids = subprocess.run(["security", "find-identity", "-p", "codesigning", str(kc)], capture_output=True, text=True)
+            print("\n--- certificate install output\n" + outs[-1][-2000:] + "\n" + "\n".join(designated) + "\n" + ids.stdout + ids.stderr)
         # A failed build: a fake source whose make-app.sh fails. The installer must fail too, and show the log.
         fake = home / "fake-src"
         (fake / "scripts").mkdir(parents=True)

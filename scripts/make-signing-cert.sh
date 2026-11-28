@@ -28,11 +28,12 @@ keyUsage = critical, digitalSignature
 extendedKeyUsage = critical, codeSigning
 basicConstraints = critical, CA:false
 CNF
-openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout "$TMP/key.pem" -out "$TMP/cert.pem" -config "$TMP/cert.cnf" 2>/dev/null
+/usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 -keyout "$TMP/key.pem" -out "$TMP/cert.pem" -config "$TMP/cert.cnf" 2>/dev/null
 # The passphrase only protects the file for the moment it takes to import it; the file is deleted right after.
-pass=$(openssl rand -hex 16)
-openssl pkcs12 -export -inkey "$TMP/key.pem" -in "$TMP/cert.pem" -out "$TMP/cert.p12" -passout "pass:$pass" -legacy 2>/dev/null \
-  || openssl pkcs12 -export -inkey "$TMP/key.pem" -in "$TMP/cert.pem" -out "$TMP/cert.p12" -passout "pass:$pass"
+pass=$(/usr/bin/openssl rand -hex 16)
+# macOS's own OpenSSL (LibreSSL), on every Mac: its .p12 uses the older encryption that security import reads.
+# A newer OpenSSL from Homebrew earlier in PATH writes one macOS may import without its key.
+/usr/bin/openssl pkcs12 -export -inkey "$TMP/key.pem" -in "$TMP/cert.pem" -out "$TMP/cert.p12" -passout "pass:$pass"
 if [[ -n "${LARYNX_KEYCHAIN:-}" && -n "${LARYNX_KEYCHAIN_PASSWORD:-}" ]]; then
   # A test keychain: codesign may use the key without asking, since no one is there to answer.
   security import "$TMP/cert.p12" -k "$KC" -P "$pass" -T /usr/bin/codesign >/dev/null
