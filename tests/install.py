@@ -7,7 +7,8 @@ Runs the installer with HOME set to a new, empty folder, ad-hoc signing (no iden
 opened, then checks the bundle: it exists, is ad-hoc signed, has the bundle id, the icon, the licence
 texts and the microphone text, its binary runs, the new home holds no Larynx data (so the first launch starts at setup, and the build's
 model warm-up downloaded nothing: the model comes in the app, with a progress bar), and the uninstall script then
-leaves that home clean. Also: a build that fails makes the installer fail and say where the log is, never "Done".
+leaves that home clean. Then the free local certificate, in a throwaway keychain file: install and update carry the
+same signing requirement, so macOS would keep the permissions. Also: a build that fails makes the installer fail and say where the log is, never "Done".
 Permissions (microphone, accessibility, input monitoring) cannot be tested this way.
 
 The new home is under ~/work/scratch (the startup disk) and is deleted afterwards. This never restarts, opens or
@@ -59,6 +60,35 @@ def main():
             un = subprocess.run(["zsh", str(ROOT / "scripts/uninstall.sh"), "--files-only", "--yes"], env=env, capture_output=True, text=True, timeout=60)
             check(un.returncode == 0 and not app.exists() and not (home / "Library/Application Support/Larynx").exists()
                   and (home / "Documents/keep.txt").exists(), "uninstall removes the app and its data, and nothing else")
+        # The free local certificate (scripts/make-signing-cert.sh), in a throwaway keychain file that never joins
+        # this Mac's keychain list: install, then update, and both builds must carry the same signing requirement
+        # (a certificate, not the build's own hash), which is what lets macOS keep Larynx's permissions.
+        home2 = home / "cert-home"
+        home2.mkdir()
+        kc = home2 / "test.keychain-db"
+        listed = subprocess.run(["security", "list-keychains", "-d", "user"], capture_output=True, text=True).stdout
+        subprocess.run(["security", "create-keychain", "-p", "larynx-test", str(kc)], check=True)
+        subprocess.run(["security", "unlock-keychain", "-p", "larynx-test", str(kc)], check=True)
+        subprocess.run(["security", "set-keychain-settings", str(kc)], check=True)  # no auto-lock mid-build
+        env2 = dict(os.environ, HOME=str(home2), LARYNX_NO_OPEN="1", LARYNX_KEYCHAIN=str(kc), LARYNX_KEYCHAIN_PASSWORD="larynx-test")
+        env2.pop("LARYNX_SIGN", None)
+        reqs, outs = [], []
+        for _ in range(2):
+            r2 = subprocess.run(["zsh", str(ROOT / "scripts/install.sh")], env=env2, capture_output=True, text=True, timeout=1800)
+            outs.append(r2.stdout + r2.stderr)
+            app2 = home2 / "Applications/Larynx.app"
+            req = subprocess.run(["codesign", "-d", "-r-", str(app2)], capture_output=True, text=True)
+            reqs.append(r2.returncode == 0 and (req.stdout + req.stderr) or "")
+        designated = [next((l for l in x.splitlines() if l.startswith("designated")), "") for x in reqs]
+        check("Making a free signing certificate" in outs[0] and "Making a free signing certificate" not in outs[1],
+              "the installer makes the certificate once, before the first build")
+        check(all("asks for your Mac's password" in o for o in outs), "the installer says macOS will ask for the password")
+        check(all("certificate leaf" in d for d in designated) and designated[0] == designated[1],
+              "install and update carry the same certificate signature, so macOS keeps the permissions")
+        check(subprocess.run(["security", "list-keychains", "-d", "user"], capture_output=True, text=True).stdout == listed,
+              "this Mac's keychain list is untouched")
+        if not (all("certificate leaf" in d for d in designated) and designated[0] == designated[1]):
+            print("\n--- certificate install output\n" + outs[-1][-2000:] + "\n" + "\n".join(designated))
         # A failed build: a fake source whose make-app.sh fails. The installer must fail too, and show the log.
         fake = home / "fake-src"
         (fake / "scripts").mkdir(parents=True)

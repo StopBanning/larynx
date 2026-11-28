@@ -42,13 +42,25 @@ PLIST
 # A stable identity keeps macOS permissions across rebuilds (see scripts/make-signing-cert.sh); ad hoc otherwise.
 # Preference: a real Apple Development identity (free personal team in Xcode; needed for Apple's on-device model),
 # then the local certificate, then ad hoc.
+# LARYNX_KEYCHAIN (tests, CI): look only in that keychain file.
 IDENTITY="-"
-security find-certificate -c "Larynx Local Signing" >/dev/null 2>&1 && IDENTITY="Larynx Local Signing"
-APPLE_ID=$(security find-identity -v -p codesigning | grep -m1 -o '"Apple Development: [^"]*"' | tr -d '"' || true)
-[ -n "$APPLE_ID" ] && IDENTITY="$APPLE_ID"
+KEYCHAIN=()
+[ -n "${LARYNX_KEYCHAIN:-}" ] && KEYCHAIN=(--keychain "$LARYNX_KEYCHAIN")
+security find-certificate -c "Larynx Local Signing" ${LARYNX_KEYCHAIN:-} >/dev/null 2>&1 && IDENTITY="Larynx Local Signing"
+if [ -z "${LARYNX_KEYCHAIN:-}" ]; then
+  APPLE_ID=$(security find-identity -v -p codesigning | grep -m1 -o '"Apple Development: [^"]*"' | tr -d '"' || true)
+  [ -n "$APPLE_ID" ] && IDENTITY="$APPLE_ID"
+fi
 # LARYNX_SIGN=adhoc ignores any identity on this Mac: what someone else's build looks like (tests/install.py, CI).
 [ "${LARYNX_SIGN:-}" = adhoc ] && IDENTITY="-"
-codesign --force --sign "$IDENTITY" --identifier com.automatedworkflow.larynx "$APP"
+[ "$IDENTITY" = "Larynx Local Signing" ] && echo "macOS may ask for your Mac's password so codesign can use the Larynx Local Signing certificate."
+if ! codesign --force --sign "$IDENTITY" "${KEYCHAIN[@]}" --identifier com.automatedworkflow.larynx "$APP"; then
+  # Declined, or no screen to ask on: an ad hoc signature still runs, it only loses the permissions this once.
+  [ "$IDENTITY" = "-" ] && exit 1
+  echo "could not sign with $IDENTITY; signing ad hoc instead (macOS will ask for Larynx's permissions again)"
+  IDENTITY="-"
+  codesign --force --sign - --identifier com.automatedworkflow.larynx "$APP"
+fi
 echo "signed with: $IDENTITY"
 # The Neural Engine compiles a model the first time this bundle id loads it (about 95 s for Parakeet Ultra), and the
 # app would sit deaf meanwhile. Load the configured model once with the app's own binary so the cache is warm before

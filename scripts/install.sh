@@ -4,8 +4,8 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/StopBanning/larynx/main/scripts/install.sh | zsh
 #
-# LARYNX_DIR picks where the source goes (default ~/.larynx-src). Run it again to update. LARYNX_SIGN=adhoc and
-# LARYNX_NO_WARM=1 pass through to make-app.sh; LARYNX_NO_OPEN=1 builds without opening (tests/install.py, CI).
+# LARYNX_DIR picks where the source goes (default ~/.larynx-src). Run it again to update. LARYNX_SIGN=adhoc (no
+# certificate, ad hoc signature), LARYNX_KEYCHAIN and LARYNX_NO_WARM=1 pass through to make-app.sh; LARYNX_NO_OPEN=1 builds without opening (tests/install.py, CI).
 set -euo pipefail
 say() { print -P "%F{cyan}larynx:%f $*"; }
 fail() { print -P "%F{red}larynx:%f $*" >&2; exit 1; }
@@ -44,6 +44,16 @@ else
     say "Fetching the source into $src"
     git clone --depth 1 --quiet https://github.com/StopBanning/larynx "$src"
   fi
+fi
+
+# A free certificate made on this Mac, once, so each update keeps the same signature and macOS keeps Larynx's
+# permissions (an ad hoc signature looks like a new app every time). Never fatal: without it the build is ad hoc.
+if [[ "${LARYNX_SIGN:-}" != adhoc ]] && ! security find-certificate -c "Larynx Local Signing" ${LARYNX_KEYCHAIN:-} >/dev/null 2>&1; then
+  say "Making a free signing certificate on this Mac, so updates keep Larynx's permissions."
+  "$src/scripts/make-signing-cert.sh" >/dev/null 2>&1 || say "Couldn't make the certificate; Larynx will work, but may need its permissions again after updates."
+fi
+if [[ "${LARYNX_SIGN:-}" != adhoc ]] && security find-certificate -c "Larynx Local Signing" ${LARYNX_KEYCHAIN:-} >/dev/null 2>&1; then
+  say "Near the end of the build macOS asks for your Mac's password, to let codesign use that certificate: click Allow."
 fi
 
 say "Building Larynx. The first time takes about 5 to 10 minutes, and Terminal stays quiet while it works."
