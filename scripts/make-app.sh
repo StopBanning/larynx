@@ -54,10 +54,11 @@ fi
 # LARYNX_SIGN=adhoc ignores any identity on this Mac: what someone else's build looks like (tests/install.py, CI).
 [ "${LARYNX_SIGN:-}" = adhoc ] && IDENTITY="-"
 [ "$IDENTITY" = "Larynx Local Signing" ] && echo "macOS may ask for your Mac's password so codesign can use the Larynx Local Signing certificate."
-if ! codesign --force --sign "$IDENTITY" "${KEYCHAIN[@]}" --identifier com.automatedworkflow.larynx "$APP"; then
+if ! signed=$(codesign --force --sign "$IDENTITY" "${KEYCHAIN[@]}" --identifier com.automatedworkflow.larynx "$APP" 2>&1); then
   # Declined, or no screen to ask on: an ad hoc signature still runs, it only loses the permissions this once.
+  echo "$signed"
   [ "$IDENTITY" = "-" ] && exit 1
-  echo "could not sign with $IDENTITY; signing ad hoc instead (macOS will ask for Larynx's permissions again)"
+  echo "could not sign with $IDENTITY ($(echo "$signed" | tail -1)); signed ad hoc instead, so macOS may ask for Larynx's permissions again"
   IDENTITY="-"
   codesign --force --sign - --identifier com.automatedworkflow.larynx "$APP"
 fi

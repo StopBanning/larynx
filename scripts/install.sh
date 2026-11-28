@@ -64,7 +64,7 @@ if ! "$src/scripts/make-app.sh" >"$log" 2>&1; then
   fail "The build failed. The full log is $log. Please open an issue with it attached:
   https://github.com/StopBanning/larynx/issues/new"
 fi
-grep -E "speech model|Larynx.app$" "$log" || true
+grep -E "speech model|Larynx.app$|^could not sign" "$log" || true
 if [[ -n "${LARYNX_NO_OPEN:-}" ]]; then
   # Tests and CI: build only. Never restart or open anything (a second Larynx would fight the first for the talk key).
   say "Built $HOME/Applications/Larynx.app (LARYNX_NO_OPEN: not opened)"
