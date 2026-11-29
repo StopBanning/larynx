@@ -20,6 +20,28 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 
 
+def probe(kc, folder):
+    """CI only, while the certificate fails on older macOS: which way of signing works there? Prints each result."""
+    def sh(*cmd):
+        r = subprocess.run(list(cmd), capture_output=True, text=True)
+        return f"rc={r.returncode} {(r.stdout + r.stderr).strip()[-300:]}"
+    tiny = folder / "tiny"
+    subprocess.run(["clang", "-x", "c", "-", "-o", str(tiny)], input="int main(){return 0;}", text=True)
+    pem = folder / "cert.pem"
+    pem.write_text(subprocess.run(["security", "find-certificate", "-c", "Larynx Local Signing", "-p", str(kc)], capture_output=True, text=True).stdout)
+    h = subprocess.run(["security", "find-certificate", "-c", "Larynx Local Signing", "-Z", str(kc)], capture_output=True, text=True).stdout
+    h = next((l.split()[-1] for l in h.splitlines() if "SHA-1" in l), "")
+    print("PROBE sw_vers", sh("sw_vers", "-productVersion"))
+    print("PROBE keys", sh("security", "find-key", "-t", "private", str(kc)) if False else sh("security", "dump-keychain", str(kc))[:200])
+    print("PROBE name+keychain", sh("codesign", "-f", "-s", "Larynx Local Signing", "--keychain", str(kc), str(tiny)))
+    print("PROBE hash", sh("codesign", "-f", "-s", h, str(tiny)))
+    print("PROBE user trust", sh("security", "add-trusted-cert", "-r", "trustRoot", "-p", "codeSign", "-k", str(kc), str(pem)))
+    print("PROBE after user trust", sh("codesign", "-f", "-s", "Larynx Local Signing", "--keychain", str(kc), str(tiny)))
+    print("PROBE admin trust", sh("sudo", "-n", "security", "add-trusted-cert", "-d", "-r", "trustRoot", "-p", "codeSign", "-k", "/Library/Keychains/System.keychain", str(pem)))
+    print("PROBE after admin trust", sh("codesign", "-f", "-s", "Larynx Local Signing", "--keychain", str(kc), str(tiny)))
+    print("PROBE find-identity", sh("security", "find-identity", "-v", "-p", "codesigning", str(kc)))
+
+
 def main():
     scratch = Path.home() / "work/scratch"
     scratch.mkdir(parents=True, exist_ok=True)
@@ -99,6 +121,8 @@ def main():
         check(subprocess.run(["security", "list-keychains", "-d", "user"], capture_output=True, text=True).stdout == listed,
               "this Mac's keychain list is as it was")
         if not (all("certificate leaf" in d for d in designated) and designated[0] == designated[1]):
+            if on_ci:
+                probe(kc, home2)
             ids = subprocess.run(["security", "find-identity", "-p", "codesigning", str(kc)], capture_output=True, text=True)
             print("\n--- certificate install output\n" + outs[-1][-2000:] + "\n" + "\n".join(designated) + "\n" + ids.stdout + ids.stderr)
         # A failed build: a fake source whose make-app.sh fails. The installer must fail too, and show the log.
