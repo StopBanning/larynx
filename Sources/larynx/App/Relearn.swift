@@ -35,7 +35,10 @@ enum Relearn {
         for lesson in lessons {
             switch lesson {
             case .dictionary(let heard, let meant):
-                if Dictionary.load()[heard.lowercased()] != meant, (try? Dictionary.add(heard: heard, written: meant)) != nil {
+                let dictionary = Dictionary.load()
+                if dictionary[heard.lowercased()] != meant,
+                   Learner.mayLearn(heard: heard, written: meant, dictionary: dictionary, terms: Vocabulary.personalTerms()),
+                   (try? Dictionary.add(heard: heard, written: meant)) != nil {
                     applied.append(lesson)
                 }
             case .vocabulary(let word):
