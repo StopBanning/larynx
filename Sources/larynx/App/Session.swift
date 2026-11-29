@@ -6,6 +6,9 @@ import LarynxCore
     static var current: ListenSession?
     // Preserve the single outstanding preview request shared across successive recordings.
     static var previewBusy = false
+    /// The key-down warm-up is still waking the speech model: no preview until it's done. After a pause on a busy Mac
+    /// a preview started then ran cold too, and the final words waited behind both (Nov 29: 6.9 s for 9 words).
+    static var warming = false
     /// The preview waits until then: it backs off on a slow Mac (see the preview timer in Listen.swift).
     static var nextPreview = Date.distantPast
     let target: NSRunningApplication?

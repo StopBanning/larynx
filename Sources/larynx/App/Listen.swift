@@ -113,7 +113,13 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
         log("dictation key: \(activeHotkey?.pressedKey?.label ?? "?")\(session.style == .professional ? ", professional" : "")")
         // Wake the speech model while you talk: after a pause it sleeps, and a short dictation would wait for it.
         // Started before the microphone, which itself takes 0.1 to 1.2 s to open after a pause on a busy Mac (Nov 28).
-        if inApp { Task.detached(priority: .userInitiated) { await transcriber.warmUp() } }
+        if inApp {
+            ListenSession.warming = true
+            Task.detached(priority: .userInitiated) {
+                await transcriber.warmUp()
+                await MainActor.run { ListenSession.warming = false }
+            }
+        }
         let micStart = Date()
         do { try recorder.start() } catch {
             session.reset(); log("microphone would not open: \(error)")
@@ -154,7 +160,7 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
                            field: Inserter.focusedFieldFrame(in: session.target), level: { recorder.level })
         session.previewTimer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { [weak session] _ in
             Task { @MainActor in
-                guard let session, session.isCurrentRecording, !ListenSession.previewBusy, recorder.isRecording,
+                guard let session, session.isCurrentRecording, !ListenSession.previewBusy, !ListenSession.warming, recorder.isRecording,
                       Date() >= ListenSession.nextPreview else { return }
                 let all = recorder.snapshot()
                 guard Double(all.count) / Recorder.sampleRate >= 0.5 else { return }
