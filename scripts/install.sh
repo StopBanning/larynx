@@ -48,8 +48,8 @@ fi
 
 # A free certificate made on this Mac, once, so each update keeps the same signature and macOS keeps Larynx's
 # permissions (an ad hoc signature looks like a new app every time). Never fatal: without it the build is ad hoc.
-# macOS 27 only: on macOS 14 and 15 codesign refuses a certificate the user hasn't also trusted, which is one more
-# password dialog and a change to the Mac's trust settings (CI, Nov 28). macOS 26 is unchecked.
+# macOS 27 only: on macOS 15 and 26 codesign refuses a certificate the user hasn't also trusted, which is one more
+# password dialog and a change to the Mac's trust settings (CI, Nov 28).
 mac_major=$(sw_vers -productVersion | cut -d. -f1)
 if (( mac_major < 27 )); then
   [[ "${LARYNX_SIGN:-}" == adhoc ]] || say "On this macOS Larynx is signed ad hoc: after an update, macOS may ask for its permissions again."

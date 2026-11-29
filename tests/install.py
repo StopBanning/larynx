@@ -100,9 +100,9 @@ def main():
             check(all("certificate leaf" in d for d in designated) and designated[0] == designated[1],
                   "install and update carry the same certificate signature, so macOS keeps the permissions")
         else:
-            # Older macOS refuses an untrusted certificate (CI, Nov 28): no certificate, ad hoc, and the installer says so.
+            # macOS 15 and 26 refuse an untrusted certificate (CI, Nov 28): no certificate, ad hoc, and the installer says so.
             made = subprocess.run(["security", "find-certificate", "-c", "Larynx Local Signing", str(kc)], capture_output=True).returncode == 0
-            check(not made and all("signed ad hoc" in o for o in outs) and all("cdhash" in d for d in designated),
+            check(not made and all("signed ad hoc" in o for o in outs) and all("cdhash" in x for x in reqs),
                   f"macOS {MAC_MAJOR}: no certificate, signed ad hoc, and the installer says permissions may be asked again")
         check(subprocess.run(["security", "list-keychains", "-d", "user"], capture_output=True, text=True).stdout == listed,
               "this Mac's keychain list is as it was")
