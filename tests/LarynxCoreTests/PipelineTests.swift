@@ -187,3 +187,19 @@ private let withoutNumbers = Settings.Snapshot(values: [.numbersStage: "off"])
         #expect(!k.steps.contains { $0.stage == "shadow:spoken-punctuation" }, "\(keep)")
     }
 }
+
+/// The English rules leave other languages alone: German "um" means "at", "nous nous" and "sie sie" are grammar,
+/// and "que no, que no" is not a spoken correction. English still gets cleaned.
+@Test func otherLanguagesPassThroughTheEnglishRules() async {
+    for said in ["Nous nous sommes levés tôt ce matin.", "Vous vous trompez, je crois.",
+                 "Wir treffen uns um halb acht, also um sieben Uhr dreißig.",
+                 "Ich weiß, dass sie sie gestern gesehen hat.", "Ella dijo que no, que no venía."] {
+        let result = await Pipeline().run(transcript(said), context: .init(rewrite: false))
+        #expect(result.text == said, "\(said) -> \(result.text)")
+        #expect(result.steps.contains { $0.stage.hasPrefix("language:") }, "\(said)")
+    }
+    let english = await Pipeline().run(transcript("um so we we should meet at three thirty"), context: .init(rewrite: false))
+    #expect(english.text == "So we should meet at 3:30", "\(english.text)")
+    #expect(!english.steps.contains { $0.stage.hasPrefix("language:") })
+    #expect(SpokenLanguage.nonEnglish("Danke schön") == nil)  // too short to be sure: treated as English
+}

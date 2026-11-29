@@ -113,8 +113,8 @@ There are other good free, offline dictation apps for the Mac. Here's what Laryn
   ([docs/TESTING.md](docs/TESTING.md)).
 - **It works with AI tools.** There's a command-line tool and an MCP server ([docs/AGENTS.md](docs/AGENTS.md)).
 
-Not there yet: a signed download, editing selected text by voice, tested support for languages other than English,
-and Windows (in progress, see [docs/WINDOWS.md](docs/WINDOWS.md)).
+Not there yet: a signed download, editing selected text by voice, tested support for languages other than English
+(they're transcribed, and the English-only cleanup leaves them as you said them), and Windows (in progress, see [docs/WINDOWS.md](docs/WINDOWS.md)).
 
 ## For developers
 

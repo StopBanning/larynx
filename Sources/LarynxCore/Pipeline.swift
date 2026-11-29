@@ -13,6 +13,8 @@ public struct Pipeline {
         public var settings: Settings.Snapshot
         /// Casual or professional: chosen per dictation by the key held or the menu's Professional Style.
         public var style: Style
+        /// Set by `run` when the transcript is clearly another language: the English-only stages then leave it alone.
+        public var otherLanguage: String?
 
         public init(tidy: Bool = true, rewrite: Bool = true, forceRewrite: Bool = false,
                     snippets: [String: String] = [:], dictionary: [String: String] = [:],
@@ -47,6 +49,11 @@ public struct Pipeline {
 
     public func run(_ input: Transcript, context: Context) async -> Transcript {
         var result = input
+        var context = context
+        if context.tidy, let language = SpokenLanguage.nonEnglish(input.text) {
+            context.otherLanguage = language
+            result.steps.append(Step(stage: "language:" + language, before: input.text, after: input.text, applied: false))
+        }
         for stage in stages {
             let mode = stage.enabled(context) ? context.settings.stageMode(stage.setting) : .off
             let before = result.text
@@ -58,7 +65,7 @@ public struct Pipeline {
             }
             result.steps.append(Step(stage: stage.name, before: before, after: proposed.text, applied: mode == .on))
             // Shadow rules see what tidy produced and record what they would change; the text stays as it is.
-            if stage.name == "tidy", mode != .off {
+            if stage.name == "tidy", mode != .off, context.otherLanguage == nil {
                 for rule in Tidy.shadowRules {
                     let proposal = rule.apply(result.text)
                     if proposal != result.text {
@@ -94,7 +101,8 @@ public struct Pipeline {
             if context.tidy { result.text = Vocabulary.fixCase(input.text, terms: context.caseTerms) }
             return result
         },
-        Stage(name: "tidy", setting: .tidyStage, enabled: { $0.tidy }) { input, context in
+        // Tidy, numbers and the rewrite are English-only: another language passes through them untouched.
+        Stage(name: "tidy", setting: .tidyStage, enabled: { $0.tidy && $0.otherLanguage == nil }) { input, context in
             var result = input
             if context.tidy {
                 result.text = Tidy.apply(input.text, mode: input.mode, style: context.style,
@@ -104,12 +112,12 @@ public struct Pipeline {
             return result
         },
         // Spoken numbers to digits in every mode, AI apps included ("Opus five point five" -> "Opus 5.5").
-        Stage(name: "numbers", setting: .numbersStage, enabled: { $0.tidy }) { input, context in
+        Stage(name: "numbers", setting: .numbersStage, enabled: { $0.tidy && $0.otherLanguage == nil }) { input, context in
             var result = input
             if context.tidy { result.text = Numbers.apply(input.text) }
             return result
         },
-        Stage(name: "rewrite", setting: .rewriteStage, enabled: { $0.rewrite || $0.forceRewrite }) { input, context in
+        Stage(name: "rewrite", setting: .rewriteStage, enabled: { ($0.rewrite || $0.forceRewrite) && $0.otherLanguage == nil }) { input, context in
             var result = input
             let started = Date()
             let outcome = context.rewrite || context.forceRewrite
