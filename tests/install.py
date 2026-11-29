@@ -18,28 +18,8 @@ import os, plistlib, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-
-
-def probe(kc, folder):
-    """CI only, while the certificate fails on older macOS: which way of signing works there? Prints each result."""
-    def sh(*cmd):
-        r = subprocess.run(list(cmd), capture_output=True, text=True)
-        return f"rc={r.returncode} {(r.stdout + r.stderr).strip()[-300:]}"
-    tiny = folder / "tiny"
-    subprocess.run(["clang", "-x", "c", "-", "-o", str(tiny)], input="int main(){return 0;}", text=True)
-    pem = folder / "cert.pem"
-    pem.write_text(subprocess.run(["security", "find-certificate", "-c", "Larynx Local Signing", "-p", str(kc)], capture_output=True, text=True).stdout)
-    h = subprocess.run(["security", "find-certificate", "-c", "Larynx Local Signing", "-Z", str(kc)], capture_output=True, text=True).stdout
-    h = next((l.split()[-1] for l in h.splitlines() if "SHA-1" in l), "")
-    print("PROBE sw_vers", sh("sw_vers", "-productVersion"))
-    print("PROBE keys", sh("security", "find-key", "-t", "private", str(kc)) if False else sh("security", "dump-keychain", str(kc))[:200])
-    print("PROBE name+keychain", sh("codesign", "-f", "-s", "Larynx Local Signing", "--keychain", str(kc), str(tiny)))
-    print("PROBE hash", sh("codesign", "-f", "-s", h, str(tiny)))
-    print("PROBE user trust", sh("security", "add-trusted-cert", "-r", "trustRoot", "-p", "codeSign", "-k", str(kc), str(pem)))
-    print("PROBE after user trust", sh("codesign", "-f", "-s", "Larynx Local Signing", "--keychain", str(kc), str(tiny)))
-    print("PROBE admin trust", sh("sudo", "-n", "security", "add-trusted-cert", "-d", "-r", "trustRoot", "-p", "codeSign", "-k", "/Library/Keychains/System.keychain", str(pem)))
-    print("PROBE after admin trust", sh("codesign", "-f", "-s", "Larynx Local Signing", "--keychain", str(kc), str(tiny)))
-    print("PROBE find-identity", sh("security", "find-identity", "-v", "-p", "codesigning", str(kc)))
+MAC_MAJOR = int(subprocess.run(["sw_vers", "-productVersion"], capture_output=True, text=True).stdout.split(".")[0])
+sys.stdout.reconfigure(line_buffering=True)  # CI shows each line as it comes, even if a step hangs
 
 
 def main():
@@ -113,16 +93,20 @@ def main():
             if on_ci:
                 subprocess.run(["security", "list-keychains", "-d", "user", "-s", *current], check=True)
         designated = [next((l for l in x.splitlines() if l.startswith("designated")), "") for x in reqs]
-        check("Making a free signing certificate" in outs[0] and "Making a free signing certificate" not in outs[1],
-              "the installer makes the certificate once, before the first build")
-        check(all("asks for your Mac's password" in o for o in outs), "the installer says macOS will ask for the password")
-        check(all("certificate leaf" in d for d in designated) and designated[0] == designated[1],
-              "install and update carry the same certificate signature, so macOS keeps the permissions")
+        if MAC_MAJOR >= 27:
+            check("Making a free signing certificate" in outs[0] and "Making a free signing certificate" not in outs[1],
+                  "the installer makes the certificate once, before the first build")
+            check(all("asks for your Mac's password" in o for o in outs), "the installer says macOS will ask for the password")
+            check(all("certificate leaf" in d for d in designated) and designated[0] == designated[1],
+                  "install and update carry the same certificate signature, so macOS keeps the permissions")
+        else:
+            # Older macOS refuses an untrusted certificate (CI, Nov 28): no certificate, ad hoc, and the installer says so.
+            made = subprocess.run(["security", "find-certificate", "-c", "Larynx Local Signing", str(kc)], capture_output=True).returncode == 0
+            check(not made and all("signed ad hoc" in o for o in outs) and all("cdhash" in d for d in designated),
+                  f"macOS {MAC_MAJOR}: no certificate, signed ad hoc, and the installer says permissions may be asked again")
         check(subprocess.run(["security", "list-keychains", "-d", "user"], capture_output=True, text=True).stdout == listed,
               "this Mac's keychain list is as it was")
-        if not (all("certificate leaf" in d for d in designated) and designated[0] == designated[1]):
-            if on_ci:
-                probe(kc, home2)
+        if failures:
             ids = subprocess.run(["security", "find-identity", "-p", "codesigning", str(kc)], capture_output=True, text=True)
             print("\n--- certificate install output\n" + outs[-1][-2000:] + "\n" + "\n".join(designated) + "\n" + ids.stdout + ids.stderr)
         # A failed build: a fake source whose make-app.sh fails. The installer must fail too, and show the log.

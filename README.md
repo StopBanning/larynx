@@ -34,8 +34,9 @@ version 26 or newer (Swift 6.2); on older tools the script says so and how to up
 A setup window then walks you through three permissions (Microphone, Input Monitoring and Accessibility) and a
 quick microphone test. The speech model (about 600 MB) downloads once, on first launch.
 
-To update, run the same line again. The installer makes a free signing certificate on your Mac the first time, so
-updates keep Larynx's permissions; near the end of each build macOS asks for your Mac's password to use it.
+To update, run the same line again. On macOS 27 the installer makes a free signing certificate on your Mac the first
+time, so updates keep Larynx's permissions; near the end of each build macOS asks for your Mac's password to use it.
+On older macOS an update may ask for the permissions again.
 
 There's no downloadable app yet. A signed download needs a paid Apple developer account, so building from source is
 the way to install for now.

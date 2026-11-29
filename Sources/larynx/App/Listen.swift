@@ -216,6 +216,7 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
             do {
                 let screen = session.contextTerms
                 var result = try await finish(samples, clean: wantsClean, mode: mode, style: session.style)
+                let finished = Date()
                 session.timing.asrMs = result.asrMs
                 session.timing.cleanMs = result.totalMs - result.asrMs
                 let text = result.text
@@ -241,6 +242,24 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
                 if let sent = Inserter.lastPasteSent { session.timing.keyUpToPasteMs = Int(sent.timeIntervalSince(keyUp) * 1000) }
                 session.timing.reason = delivery.reason
                 ListenSession.lastDelivered = Date()
+                if let paste = session.timing.keyUpToPasteMs, paste > 1000 {
+                    // Where a slow paste's time went, to fix the right thing (Nov 28: up to 9 s on a busy Mac).
+                    let parts = Inserter.lastSteps.filter { $0.1 >= 20 }.map { "\($0.0) \($0.1)" }.joined(separator: ", ")
+                    log("slow paste, \(paste) ms after the key: speech and cleanup done at \(Int(finished.timeIntervalSince(keyUp) * 1000)) ms, "
+                        + "delivery began at \(Int(deliverStart.timeIntervalSince(keyUp) * 1000)) ms\(parts.isEmpty ? "" : "; before the paste: " + parts)")
+                }
+                // Say how it went now, not after the save below: on a Mac short of memory the save can take seconds,
+                // and the pill sat on "Transcribing" (or the "Copied" notice came) that long after the words were in.
+                let copiedWhy: String? = { if case .copied(let why) = delivery { return why } else { return nil } }()
+                if session.shouldPresent, Inserter.isTrusted, !(delivery.reason ?? "").contains("-25211") {
+                    if copiedWhy != nil {
+                        NSSound(named: "Funk")?.play(); setStatus("Copied, press ⌘V")
+                        Pill.shared.message("Copied: press ⌘V to paste", symbol: "doc.on.clipboard", tint: .systemOrange, seconds: 2.5)
+                    } else {
+                        Pill.shared.hide()
+                        setStatus(delivery.isInserted ? "Ready" : "Ready (also on the clipboard)")
+                    }
+                }
                 // The save to History finishes after the paste, not before it: on a Mac short of memory the disk is
                 // busy moving memory, and the paste used to wait for the save (Nov 28).
                 let saveWait = Date()
@@ -274,18 +293,10 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
                         setStatus("Accessibility is off: add Larynx again in System Settings")
                         Pill.shared.message("Accessibility is off for Larynx. Your words are on the clipboard", symbol: "exclamationmark.triangle", tint: .systemRed, seconds: 4)
                     }
-                } else if case .copied(let why) = delivery {
-                    // Nowhere to type: say so where the user is looking, and keep the words on the clipboard.
-                    if session.shouldPresent { NSSound(named: "Funk")?.play(); setStatus("Copied, press ⌘V") }
+                } else if let why = copiedWhy {
+                    // Nowhere to type: said above where the user is looking; the words stay on the clipboard.
                     log("copied: \(why)")
-                    if session.shouldPresent {
-                        Pill.shared.message("Copied: press ⌘V to paste", symbol: "doc.on.clipboard", tint: .systemOrange, seconds: 2.5)
-                    }
                 } else {
-                    if session.shouldPresent {
-                        Pill.shared.hide()
-                        setStatus(delivery.isInserted ? "Ready" : "Ready (also on the clipboard)")
-                    }
                     if delivery.isInserted { watchForFixes(text, in: app, id: saved?.id) }
                     if !learned.isEmpty {
                         log("learned from a repeat: " + Relearn.describe(learned))
