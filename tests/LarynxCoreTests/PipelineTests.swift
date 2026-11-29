@@ -203,3 +203,10 @@ private let withoutNumbers = Settings.Snapshot(values: [.numbersStage: "off"])
     #expect(!english.steps.contains { $0.stage.hasPrefix("language:") })
     #expect(SpokenLanguage.nonEnglish("Danke schön") == nil)  // too short to be sure: treated as English
 }
+
+/// Mostly words from the English list: English at once, without the language model (10-74 ms on a cold Mac).
+@Test func plainEnglishSkipsTheLanguageModel() {
+    #expect(SpokenLanguage.nonEnglish("Can you check whether the build finished and what failed?") == nil)
+    #expect(SpokenLanguage.nonEnglish("Je voudrais une table pour deux personnes ce soir.") == "fr")
+    #expect(SpokenLanguage.nonEnglish("No sé si vamos a ir a la fiesta esta noche.") == "es")
+}

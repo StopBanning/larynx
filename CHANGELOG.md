@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Cleanup is quick again after a pause.** The check that leaves other languages alone asked macOS's language model about every dictation, and after a minute idle that took 10 ms (74 ms the first time), so on a busy Mac the cleanup's median went from 6 to 25 ms. Now a dictation that is mostly words from Larynx's own English list is taken as English straight away, and only the rest are asked about.
+
 - **Learning can no longer undo your own words.** Larynx learns from words you fix after a dictation. One fix in one place ("Google Claude" corrected to "Google Cloud") taught it "Claude → Cloud" for every dictation after, so a correctly heard "Claude" came out wrong in 14 dictations on one Mac. Now a word from your word list, or one another entry writes, is never rewritten; a fix that would undo another entry ("gavy → Govee" beside "govee → Gavy") is skipped; an edit caught while you were still typing ("Henderson → Hend") isn't learned; and ordinary English words no longer go into the word list, which is for names and terms. To take back something already learned, remove it from dictionary.json or vocabulary.txt in Larynx's folder.
 
 - **"Slash" between two words becomes a slash.** "Bring the charger slash adapter" now comes out "charger/adapter", "and slash or" comes out "and/or", and "example.com slash docs" comes out "example.com/docs". Where "slash" is the word itself it stays: "the slash command", "we could slash the budget", "use slash help", "the word slash should". Slash commands ("slash help" for "/help") are not turned into symbols yet, since the right spelling of the command can't be known from speech alone.
