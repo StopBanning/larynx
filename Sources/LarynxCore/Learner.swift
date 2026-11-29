@@ -100,6 +100,20 @@ public enum Learner {
         return out
     }
 
+    /// Whether "heard -> written" may go into the dictionary, which rewrites every later dictation. Not when:
+    /// - the heard word is one you use on purpose (your word list, or what another entry writes): one "Google Claude"
+    ///   fixed to "Google Cloud" taught "Claude -> Cloud" for every dictation after it (Nov 29, 14 dictations);
+    /// - the opposite entry is there already ("gavy -> Govee" beside "govee -> Gavy"): they would undo each other;
+    /// - the fix is the start of the heard word ("Henderson -> Hend"): an edit read while still being typed.
+    public static func mayLearn(heard: String, written: String, dictionary: [String: String],
+                                terms: Set<String>) -> Bool {
+        let h = heard.lowercased(), w = written.lowercased()
+        guard h != w, !w.isEmpty else { return false }
+        if terms.contains(h) || dictionary.values.contains(where: { $0.lowercased() == h }) { return false }
+        if dictionary[w]?.lowercased() == h { return false }
+        return !h.hasPrefix(w)
+    }
+
     /// Saves what was learned. Returns the words that were new.
     @discardableResult
     public static func learn(_ fixes: [(heard: String, fixed: String)]) -> [String] {
@@ -107,14 +121,19 @@ public enum Learner {
         var file = (try? String(contentsOf: Vocabulary.url, encoding: .utf8)) ?? ""
         let known = Set(file.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces).lowercased() })
         var added: [String] = []
+        let dictionary = Dictionary.load(), terms = Vocabulary.personalTerms()
         for (heard, fixed) in fixes {
-            if !known.contains(fixed.lowercased()), !added.contains(fixed) {
+            // The word list is for names and terms the speech model doesn't know; an ordinary word fixed in place
+            // (common words were learned this way) only skews it.
+            let truncated = heard.lowercased() != fixed.lowercased() && heard.lowercased().hasPrefix(fixed.lowercased())
+            if !known.contains(fixed.lowercased()), !added.contains(fixed), !Vocabulary.isEnglish(fixed), !truncated {
                 if !file.hasSuffix("\n"), !file.isEmpty { file += "\n" }
                 file += fixed + "\n"
                 added.append(fixed)
             }
             // A made-up word the speech model produced ("Gavy") can safely always become the fix.
-            if heard.lowercased() != fixed.lowercased(), !Vocabulary.isEnglish(heard) {
+            if heard.lowercased() != fixed.lowercased(), !Vocabulary.isEnglish(heard),
+               mayLearn(heard: heard, written: fixed, dictionary: dictionary, terms: terms) {
                 try? Dictionary.add(heard: heard, written: fixed)
             }
         }

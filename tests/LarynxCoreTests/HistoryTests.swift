@@ -354,3 +354,18 @@ private let tone: [Float] = (0..<16_000).map { sinf(Float($0) * 0.05) * 0.2 }
     #expect(throws: (any Error).self) { try f.settings.set("formal", for: .style) }
     #expect(throws: (any Error).self) { try f.settings.set("capsLock", for: .professionalKey) }
 }
+
+@Test func learningNeverRewritesWordsYouUseOnPurpose() {
+    let dictionary = ["clawed": "Claude", "gavy": "Govee"]
+    let terms: Set<String> = ["claude", "govee", "prisma"]
+    // One "Google Claude" fixed to "Google Cloud" must not turn every later "Claude" into "Cloud".
+    #expect(!Learner.mayLearn(heard: "Claude", written: "Cloud", dictionary: dictionary, terms: terms))
+    #expect(!Learner.mayLearn(heard: "claude", written: "Cloud", dictionary: [:], terms: ["claude"]))
+    // The opposite entry already exists: the two would undo each other.
+    #expect(!Learner.mayLearn(heard: "Govee", written: "Gavy", dictionary: ["gavy": "Govee"], terms: []))
+    // An edit read while still being typed.
+    #expect(!Learner.mayLearn(heard: "Henderson", written: "Hend", dictionary: [:], terms: []))
+    // A made-up word the speech model produced still becomes the fix.
+    #expect(Learner.mayLearn(heard: "Logus", written: "Locust", dictionary: dictionary, terms: terms))
+    #expect(Learner.mayLearn(heard: "google claude", written: "Google Cloud", dictionary: dictionary, terms: terms))
+}
