@@ -53,8 +53,15 @@ if [ -z "${LARYNX_KEYCHAIN:-}" ]; then
 fi
 # LARYNX_SIGN=adhoc ignores any identity on this Mac: what someone else's build looks like (tests/install.py, CI).
 [ "${LARYNX_SIGN:-}" = adhoc ] && IDENTITY="-"
-[ "$IDENTITY" = "Larynx Local Signing" ] && echo "macOS may ask for your Mac's password so codesign can use the Larynx Local Signing certificate."
-if ! signed=$(codesign --force --sign "$IDENTITY" "${KEYCHAIN[@]}" --identifier com.automatedworkflow.larynx "$APP" 2>&1); then
+SIGN_AS="$IDENTITY"
+if [ "$IDENTITY" = "Larynx Local Signing" ]; then
+  echo "macOS may ask for your Mac's password so codesign can use the Larynx Local Signing certificate."
+  # By its fingerprint, not its name: codesign on macOS 14 and 15 finds no identity by name when the certificate
+  # isn't trusted, and a homemade one never is (CI, Nov 28).
+  SIGN_AS=$(security find-certificate -c "Larynx Local Signing" -Z ${LARYNX_KEYCHAIN:-} 2>/dev/null | awk '/SHA-1 hash/ {print $NF; exit}')
+  [ -n "$SIGN_AS" ] || SIGN_AS="$IDENTITY"
+fi
+if ! signed=$(codesign --force --sign "$SIGN_AS" "${KEYCHAIN[@]}" --identifier com.automatedworkflow.larynx "$APP" 2>&1); then
   # Declined, or no screen to ask on: an ad hoc signature still runs, it only loses the permissions this once.
   echo "$signed"
   [ "$IDENTITY" = "-" ] && exit 1
