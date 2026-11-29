@@ -107,6 +107,38 @@ public enum Tidy {
         return s
     }
 
+    /// "extension slash plugin" -> "extension/plugin", "and slash or" -> "and/or", "example.com slash docs" ->
+    /// "example.com/docs": "slash" said between two ordinary words joins them. It stays a word where it is one: after
+    /// "the", "a" or a pronoun ("the slash command", "we slash prices"), after a verb that names it ("use slash
+    /// help", "speaking out slash"), and before "the", a pronoun or a helping verb ("slash should be"). Nov 28: of 7
+    /// uses of "slash" in 4,507 real dictations this joins the 2 joiners and leaves the other 5 as said.
+    static func slashJoiner(_ text: String) -> String {
+        let notBefore: Set<String> = ["the", "a", "an", "this", "that", "these", "those", "my", "your", "our", "their", "its",
+            "i", "you", "we", "they", "it", "he", "she", "can", "could", "will", "would", "should", "must", "may", "might",
+            "to", "gonna", "wanna", "gotta", "do", "does", "did", "use", "type", "typed", "run", "hit", "press", "try", "say",
+            "said", "saying", "call", "called", "write", "out", "forward", "back", "double", "word"]
+        let notAfter: Set<String> = ["the", "a", "an", "this", "that", "these", "those", "my", "your", "our", "their", "its",
+            "it", "them", "him", "us", "me", "you", "is", "was", "are", "were", "be", "been", "should", "will", "would",
+            "can", "could", "must", "may", "might", "through", "off", "down", "at"]
+        guard let regex = try? NSRegularExpression(pattern: "(?<![\\w./'])([\\w.']*\\w)\\s+[Ss]lash\\s+([\\w']+)(?![\\w'])") else { return text }
+        var s = text
+        var changed = true
+        while changed {
+            changed = false
+            let ns = s as NSString
+            for m in regex.matches(in: s, range: NSRange(location: 0, length: ns.length)).reversed() {
+                let left = ns.substring(with: m.range(at: 1)), right = ns.substring(with: m.range(at: 2))
+                let lastWord = left.split(separator: ".").last.map { $0.lowercased() } ?? ""
+                guard left.contains(".") || !notBefore.contains(lastWord), !notAfter.contains(right.lowercased()),
+                      left.lowercased() != "slash", right.lowercased() != "slash" else { continue }
+                s = (s as NSString).replacingCharacters(in: m.range, with: left + "/" + right)
+                changed = true
+                break
+            }
+        }
+        return s
+    }
+
     /// "There are three things I want from you. I want you to provide the report, get it back, ship it off." An
     /// announced count followed by exactly that many comma-separated items (each two words or more) becomes a
     /// numbered list. A lead-in shared by the items ("I want you to") stays above the list.
@@ -409,6 +441,8 @@ public enum Tidy {
         if trailed != s, !trailed.isEmpty { s = trailed + (mode == .ai ? "" : ".") }
         // 2f. Spoken code: case commands, file names, acronyms.
         s = CodeWords.apply(s)
+        // 2f1. "word slash word" -> "word/word" (Nov 28).
+        s = slashJoiner(s)
         // 2f. "like" as a filler, only where it cannot be the verb or a comparison.
         s = fillerLike(s)
         // 2g. The professional style's extra cleanup. In the AI mode, the part of it that is only noise

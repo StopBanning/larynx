@@ -353,7 +353,7 @@
       "id": "t-url",
       "mode": "ai",
       "in": "open example.com slash docs",
-      "expect": "Open example.com slash docs"
+      "expect": "Open example.com/docs"
     },
     {
       "id": "t-version",
@@ -984,6 +984,24 @@
       "mode": "standard",
       "in": "The store opens at 9.45 on Sunday.",
       "expect": "The store opens at 9:45 on Sunday."
+    },
+    {
+      "id": "t-slash-joiner",
+      "mode": "standard",
+      "in": "Bring the charger slash adapter tomorrow",
+      "expect": "Bring the charger/adapter tomorrow"
+    },
+    {
+      "id": "t-slash-and-or",
+      "mode": "standard",
+      "in": "Pick red and slash or blue",
+      "expect": "Pick red and/or blue"
+    },
+    {
+      "id": "t-slash-pair",
+      "mode": "ai",
+      "in": "check the input slash output numbers",
+      "expect": "Check the input/output numbers"
     }
   ],
   "rewrite": [
@@ -2147,6 +2165,31 @@
       "id": "keep-in-into",
       "in": "We walked in into the hall.",
       "expect": "We walked in into the hall."
+    },
+    {
+      "id": "keep-slash-00",
+      "in": "Type the slash command to start.",
+      "expect": "Type the slash command to start."
+    },
+    {
+      "id": "keep-slash-01",
+      "in": "We could slash the budget by half.",
+      "expect": "We could slash the budget by half."
+    },
+    {
+      "id": "keep-slash-02",
+      "in": "Just use slash help when you get stuck.",
+      "expect": "Just use slash help when you get stuck."
+    },
+    {
+      "id": "keep-slash-03",
+      "in": "The word slash should be written out.",
+      "expect": "The word slash should be written out."
+    },
+    {
+      "id": "keep-slash-04",
+      "in": "Slash prices before the sale ends.",
+      "expect": "Slash prices before the sale ends."
     }
   ],
   "numbers": {
