@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+## 0.8.0 (Nov 30, 2026): "Steady"
+
+Twelve days of fixes for a first install and for daily use. The installer now builds the newest release instead of the
+latest code; setup picks one talk key and says when the speech model didn't download; back-to-back dictations no longer
+get lost or repeated, and failures say what happened; speech to text is a fifth to a third faster and cleanup about 40
+times faster; file and code names come out the way your project writes them in AI apps; learning can no longer undo
+your own words; other languages are left alone; macOS 15 is tested. On macOS 15 and 26 the app is signed ad hoc, so
+macOS may ask for its permissions again after an update; on macOS 27 updates keep them.
+
 - **The setup window says when the speech model didn't download.** Before, a failed download left the progress bar standing still. Now it says what went wrong in plain words (no internet, the server couldn't be reached, not enough disk space) and when Larynx tries again by itself, then shows the download again once it does.
 
 - **The installer builds the newest release, not the latest code.** Running the install line fetches the newest tagged release (or updates to it), so a change reaches you only once it is released. `LARYNX_REF=main` builds the latest code instead.
