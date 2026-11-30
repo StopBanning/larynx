@@ -21,6 +21,17 @@ final class Loader: @unchecked Sendable {
     lazy var vocabulary: Task<Void, Never> = Task { await reloadVocabulary() }
 }
 
+/// The last failed model load and when the next try starts, for the setup window; nil once a load succeeds.
+final class ModelLoadFailure: @unchecked Sendable {
+    static let shared = ModelLoadFailure()
+    private let lock = NSLock()
+    private var stored: (reason: String, retryAt: Date)?
+    var current: (reason: String, retryAt: Date)? {
+        get { lock.lock(); defer { lock.unlock() }; return stored }
+        set { lock.lock(); defer { lock.unlock() }; stored = newValue }
+    }
+}
+
 /// `--vocab off` or `defaults write com.automatedworkflow.larynx vocabulary off` turns vocabulary boosting off.
 var vocabularyEnabled: Bool { (option("--vocab") ?? Settings.shared.string(.vocabulary)) != "off" }
 

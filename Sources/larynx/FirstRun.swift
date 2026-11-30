@@ -80,7 +80,8 @@ final class FirstRunModel: ObservableObject {
         }
         Task { @MainActor in
             let loaded = await transcriber.isLoaded
-            let state = ModelSetup.state(loaded: loaded, bytes: bytes, expected: ModelSetup.expectedBytes(engine), bytesPerSecond: rate)
+            let state = ModelSetup.state(loaded: loaded, bytes: bytes, expected: ModelSetup.expectedBytes(engine), bytesPerSecond: rate,
+                                         failure: ModelLoadFailure.shared.current, now: now)
             if state == .preparing {
                 if self.preparingSince == nil { self.preparingSince = now }
                 self.preparingSeconds = Int(now.timeIntervalSince(self.preparingSince ?? now))
@@ -172,6 +173,13 @@ struct ModelRow: View {
                 ProgressView(value: min(0.99, fraction))
                 Text("\(megabytes) of \(total) MB" + (secondsLeft.map { ", " + ModelSetup.timeLeft($0) + " left" } ?? "") + ". This happens once.")
                     .font(.caption).foregroundStyle(.secondary)
+            }
+        case .failed(let reason, let retryIn):
+            VStack(alignment: .leading, spacing: 6) {
+                Label("The speech model didn't download", systemImage: "exclamationmark.triangle.fill")
+                    .font(.headline).foregroundStyle(.orange)
+                Text(reason + ". Larynx tries again by itself in \(ModelSetup.timeLeft(retryIn)), and you can leave this window open.")
+                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         case .preparing:
             VStack(alignment: .leading, spacing: 6) {

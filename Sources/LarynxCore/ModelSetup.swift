@@ -10,6 +10,20 @@ public enum ModelSetup {
         /// On disk; macOS is compiling it for the Neural Engine (once per install, usually one to three minutes).
         case preparing
         case ready
+        /// The download or load failed; Larynx tries again by itself in `retryIn` seconds.
+        case failed(reason: String, retryIn: Int)
+    }
+
+    /// A failed download or load in plain words, for the setup window.
+    public static func plainReason(_ error: Error) -> String {
+        let ns = error as NSError
+        if ns.domain == NSURLErrorDomain {
+            return ns.code == NSURLErrorNotConnectedToInternet || ns.code == NSURLErrorNetworkConnectionLost
+                ? "This Mac isn't connected to the internet" : "The download server couldn't be reached"
+        }
+        if ns.domain == NSCocoaErrorDomain, ns.code == NSFileWriteOutOfSpaceError { return "There isn't enough free disk space (about 1 GB is needed)" }
+        if ns.domain == NSPOSIXErrorDomain, ns.code == Int(ENOSPC) { return "There isn't enough free disk space (about 1 GB is needed)" }
+        return "The speech model couldn't be downloaded or loaded"
     }
 
     /// The model folder's size once everything is downloaded (measured Nov 2026; a few percent off is fine).
@@ -37,8 +51,12 @@ public enum ModelSetup {
     }
 
     /// `bytesPerSecond`: the recent download speed, nil or 0 when unknown.
-    public static func state(loaded: Bool, bytes: Int64, expected: Int64, bytesPerSecond: Double?) -> State {
+    /// `failure`: the last failed attempt and when the next one starts, while no attempt has succeeded.
+    public static func state(loaded: Bool, bytes: Int64, expected: Int64, bytesPerSecond: Double?,
+                             failure: (reason: String, retryAt: Date)? = nil, now: Date = Date()) -> State {
         if loaded { return .ready }
+        // Until the next try starts; then its download shows as usual.
+        if let failure, failure.retryAt > now { return .failed(reason: failure.reason, retryIn: Int(failure.retryAt.timeIntervalSince(now).rounded(.up))) }
         // The last few percent are small files and rounding: past 97% the download is over and the compile has begun.
         guard expected > 0, Double(bytes) < 0.97 * Double(expected) else { return .preparing }
         let left = (bytesPerSecond ?? 0) > 1 ? Int((Double(expected - bytes) / bytesPerSecond!).rounded(.up)) : nil
