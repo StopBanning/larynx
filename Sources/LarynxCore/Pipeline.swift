@@ -10,6 +10,9 @@ public struct Pipeline {
         public var snippets: [String: String]
         public var dictionary: [String: String]
         public var caseTerms: [String]
+        /// Names and terms read from the screen at key-down (`ContextTerms`): in AI apps, the code names among them
+        /// set how spoken file and code names are written.
+        public var screenTerms: [String]
         public var settings: Settings.Snapshot
         /// Casual or professional: chosen per dictation by the key held or the menu's Professional Style.
         public var style: Style
@@ -18,13 +21,15 @@ public struct Pipeline {
 
         public init(tidy: Bool = true, rewrite: Bool = true, forceRewrite: Bool = false,
                     snippets: [String: String] = [:], dictionary: [String: String] = [:],
-                    caseTerms: [String] = [], settings: Settings.Snapshot = .init(), style: Style = .casual) {
+                    caseTerms: [String] = [], screenTerms: [String] = [], settings: Settings.Snapshot = .init(),
+                    style: Style = .casual) {
             self.tidy = tidy
             self.rewrite = rewrite
             self.forceRewrite = forceRewrite
             self.snippets = snippets
             self.dictionary = dictionary
             self.caseTerms = caseTerms
+            self.screenTerms = screenTerms
             self.settings = settings
             self.style = style
         }
@@ -108,6 +113,10 @@ public struct Pipeline {
                 result.text = Tidy.apply(input.text, mode: input.mode, style: context.style,
                                          keepSwearing: context.settings.string(.professionalSwearing) == "keep",
                                          stutter: StutterCleanup(rawValue: context.settings.string(.stutterCleanup)) ?? .normal)
+                // AI apps: "user service.ts" -> UserService.ts when that name is on screen.
+                if input.mode == .ai, !context.screenTerms.isEmpty {
+                    result.text = CodeNames.apply(result.text, names: context.screenTerms)
+                }
             }
             return result
         },

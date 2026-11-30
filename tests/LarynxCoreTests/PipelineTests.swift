@@ -210,3 +210,12 @@ private let withoutNumbers = Settings.Snapshot(values: [.numbersStage: "off"])
     #expect(SpokenLanguage.nonEnglish("Je voudrais une table pour deux personnes ce soir.") == "fr")
     #expect(SpokenLanguage.nonEnglish("No sé si vamos a ir a la fiesta esta noche.") == "es")
 }
+
+@Test func screenCodeNamesApplyOnlyInAIApps() async {
+    let said = "fix the bug in user service dot ts"
+    let context = Pipeline.Context(rewrite: false, screenTerms: ["UserService.ts"])
+    let ai = await Pipeline().run(transcript(said, mode: .ai), context: context)
+    #expect(ai.text == "Fix the bug in UserService.ts")
+    let mail = await Pipeline().run(transcript(said, mode: .correspondence), context: context)
+    #expect(mail.text == "Fix the bug in user service.ts.")
+}

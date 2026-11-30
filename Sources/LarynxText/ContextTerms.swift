@@ -20,7 +20,7 @@ public enum ContextTerms {
                 let lower = word.lowercased()
                 guard !skip.contains(word), !seen.contains(lower) else { continue }
                 let identifier = word.contains("_") || (word.dropFirst().contains(where: \.isUppercase) && word.contains(where: \.isLowercase))
-                    || (word.contains(".") && word.split(separator: ".").count == 2 && word.allSatisfy { $0.isLetter || $0.isNumber || $0 == "." })
+                    || (word.contains(".") && word.split(separator: ".").count == 2 && word.allSatisfy { $0.isLetter || $0.isNumber || $0 == "." || $0 == "-" })
                 let name = word.first!.isUppercase && !sentenceStart && word.dropFirst().allSatisfy { $0.isLowercase || $0 == "'" }
                 let unknown = word.allSatisfy(\.isLetter) && word.first!.isLowercase && !isEnglish(lower)
                 guard identifier || name || unknown else { continue }
