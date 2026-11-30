@@ -13,7 +13,7 @@ Speech recognition runs on your Mac's Neural Engine using NVIDIA's Parakeet mode
 [FluidAudio](https://github.com/FluidInference/FluidAudio). Nothing you say leaves your Mac. There's no account,
 no subscription and no word limit.
 
-<p align="center"><b>0.15 s</b> from letting go of the key to text &nbsp;·&nbsp; <b>0 bytes</b> of your voice sent anywhere &nbsp;·&nbsp; <b>$0</b>, no limits</p>
+<p align="center"><b>0.2 s</b> from letting go of the key to text &nbsp;·&nbsp; <b>0 bytes</b> of your voice sent anywhere &nbsp;·&nbsp; <b>$0</b>, no limits</p>
 
 <p align="center">
   <img src="docs/images/pill-demo.gif" alt="The Larynx pill: the app icon, a waveform moving with the voice, and the words appearing as they are spoken" width="640">
@@ -107,9 +107,11 @@ There are other good free, offline dictation apps for the Mac. Here's what Laryn
 
 - **Text you don't have to fix.** On 57 of my own dictations picked at random, 0.87% of words were wrong. That's
   scored against machine-made references, not yet checked by ear ([benchmarks](docs/BENCHMARKS.md)).
-- **It's fast.** The median time from letting go of the key to text is 0.14 s, over 285 real dictations.
-- **It never loses what you said.** Every paste is checked, with fallbacks, and a crash mid-dictation is
-  recovered on the next launch.
+- **It's fast.** The median time from letting go of the key to text is 0.2 s, over 1,630 real dictations in a week
+  of daily use (Nov 23 to 30, on the developer's Mac).
+- **It never loses what you said.** Each dictation is saved to History before it's pasted. Where the app lets Larynx
+  read the field, the paste is checked, and if it didn't arrive the words go to the clipboard for ⌘V. A crash
+  mid-dictation is recovered on the next launch.
 - **It shows its work.** The speed, accuracy, privacy and installer claims each have a test you can run
   ([docs/TESTING.md](docs/TESTING.md)).
 - **It works with AI tools.** There's a command-line tool and an MCP server ([docs/AGENTS.md](docs/AGENTS.md)).

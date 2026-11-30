@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Larynx: free dictation for the Mac</title>
-<meta name="description" content="Think out loud. Larynx writes it down. Free, open-source, offline dictation for the Mac: text you don't have to fix, in 0.15 s.">
+<meta name="description" content="Think out loud. Larynx writes it down. Free, open-source, offline dictation for the Mac: text you don't have to fix, in 0.2 s.">
 <meta property="og:title" content="Larynx: think out loud, Larynx writes it down">
 <meta property="og:description" content="Free, open-source, offline dictation for the Mac. Nothing you say leaves your Mac.">
 <meta property="og:image" content="https://larynx.cc/social-preview.png">
@@ -205,7 +205,7 @@ footer { padding-block: var(--space-xl) var(--space-2xl); color: var(--color-mut
           <p class="said" aria-hidden="true"><span id="words"></span></p>
           <p class="wrote">Can you move the standup to Friday?</p>
         </div>
-        <figcaption class="caption">Said with an um, an uh, a repeat and a change of mind. Written in <b class="num">0.15 s</b>.</figcaption>
+        <figcaption class="caption">Said with an um, an uh, a repeat and a change of mind. Written in <b class="num">0.2 s</b>.</figcaption>
       </div>
     </figure>
   </header>
@@ -216,7 +216,7 @@ footer { padding-block: var(--space-xl) var(--space-2xl); color: var(--color-mut
     <div class="split">
       <div><h2 id="proof">It shows its work</h2><p>Every number here comes from a test you can run yourself.</p></div>
       <div class="list">
-        <div class="item"><span class="initial" aria-hidden="true">S</span><div><h3>Speed</h3><p>From letting go of the key to the text, the full pipeline.</p><a href="https://github.com/StopBanning/larynx/blob/main/bench/latency.py">The speed test</a></div><p class="figure">0.15<small> s</small></p></div>
+        <div class="item"><span class="initial" aria-hidden="true">S</span><div><h3>Speed</h3><p>From letting go of the key to the text, the full pipeline.</p><a href="https://github.com/StopBanning/larynx/blob/main/bench/latency.py">The speed test</a></div><p class="figure">0.2<small> s</small></p></div>
         <div class="item"><span class="initial" aria-hidden="true">W</span><div><h3>Words wrong</h3><p>On 57 real dictations picked at random.</p><a href="https://github.com/StopBanning/larynx/blob/main/docs/BENCHMARKS.md">The benchmark</a></div><p class="figure">0.87%</p></div>
         <div class="item"><span class="initial" aria-hidden="true">P</span><div><h3>Sent anywhere</h3><p>Speech to text runs with the network blocked. Nothing you say leaves your Mac.</p><a href="https://github.com/StopBanning/larynx/blob/main/tests/privacy.py">The privacy test</a></div><p class="figure">0<small> bytes</small></p></div>
       </div>
@@ -250,7 +250,7 @@ footer { padding-block: var(--space-xl) var(--space-2xl); color: var(--color-mut
           <p>No. Larynx needs an Apple Silicon Mac (M1 or newer) with macOS 15 or later, because the speech model runs on the Neural Engine.</p>
         </details>
         <details><summary>Windows?</summary>
-          <p>Not yet. The cleanup engine already passes its tests on Windows and the speech model runs there; the app is <a href="https://github.com/StopBanning/larynx/blob/main/docs/WINDOWS.md">planned</a>.</p>
+          <p>A beta for testers: it is unsigned and tested on CI's Windows machines, not yet on a real PC. <a href="https://github.com/StopBanning/larynx/releases/tag/windows-beta">Download the beta</a>, and see <a href="https://github.com/StopBanning/larynx/blob/main/docs/WINDOWS.md">what it can and can't do yet</a>.</p>
         </details>
         <details><summary>Why is there no download button?</summary>
           <p>A signed download needs a paid Apple developer account. Until then the one line above builds the same app from source on your Mac, in a few minutes the first time. Run it again to update.</p>

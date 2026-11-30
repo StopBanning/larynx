@@ -63,7 +63,7 @@ hears it, and measures the wait after the key is let go at the end.
 What this says:
 
 - **On CI's slow CPU, the wait after key-up stays at 0.2-0.5 s however long you talk**, against up to 3 s for
-  transcribing at key-up. The Mac is at about 0.15 s on the Neural Engine. A modern laptop CPU should be well
+  transcribing at key-up. The Mac is at about 0.2 s on the Neural Engine. A modern laptop CPU should be well
   ahead of a shared 2-core VM, and a GPU or NPU ahead again. That is the first thing to measure on a real PC.
 - **Streaming costs no accuracy** on these files: the same word error rate as transcribing the whole recording.
   CI fails if it ever gets worse by more than 3 points. Getting there took three attempts, all kept as unit tests

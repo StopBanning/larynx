@@ -34,7 +34,7 @@ user account only.
 | Golden set: recordings with what you meant. A clip joins when you add it (`larynx golden add`) or when you fix a dictation in the History window while its recording is still kept (the window says so) | `golden/` | Until you remove them (`larynx golden remove <id>`); not affected by `keepAudio` | Keep `keepAudio: off` (the default), or remove clips |
 | Your words | `dictionary.json`, `vocabulary.txt`, `snippets.json` | Until you edit them | - |
 | Settings | `settings.json` (and the `com.automatedworkflow.larynx` defaults) | - | - |
-| Log | `~/Library/Logs/Larynx.log` | Grows until you delete it | Transcript text is not logged unless `debugText: on` |
+| Log | `~/Library/Logs/Larynx.log` | Grows until you delete it | Transcript text is not logged unless `debugText: on`. A word Larynx learns from your fix is logged as "heard -> fixed" |
 
 Settings are described in [SETTINGS.md](SETTINGS.md). `larynx history` prints and searches what is kept.
 
