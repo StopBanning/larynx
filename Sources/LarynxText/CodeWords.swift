@@ -26,11 +26,21 @@ public enum CodeWords {
         "tcp": "TCP", "udp": "UDP", "ip": "IP", "ram": "RAM", "ssd": "SSD", "uuid": "UUID", "regex": "regex",
     ]
 
+    static let commonFiles: [(String, String)] = [
+        ("(?i)(?<![\\w./])read\\s?me\\.md\\b", "README.md"), ("(?i)(?<![\\w./])change\\s?log\\.md\\b", "CHANGELOG.md"),
+        ("(?i)(?<![\\w./])claude\\.md\\b", "CLAUDE.md"), ("(?i)(?<![\\w./])agents\\.md\\b", "AGENTS.md"),
+        ("(?i)(?<![\\w./])contributing\\.md\\b", "CONTRIBUTING.md"), ("(?i)(?<![\\w./])license\\.md\\b", "LICENSE.md"),
+        ("(?i)(?<![\\w./])package\\.swift\\b", "Package.swift"), ("(?i)(?<![\\w./])docker\\s?file\\b", "Dockerfile"),
+        ("(?i)(^|\\s)dot git\\s?ignore\\b", "$1.gitignore"),
+    ]
+
     public static func apply(_ text: String) -> String {
         var s = joinSpelledLetters(applyCaseCommands(text))
         // "main dot swift" -> main.swift, "example dot com" -> example.com, "dot env" -> .env
         s = s.replacingOccurrences(of: "(?i)\\b(?!(?:the|a|an|and|or|to|of|in|on|at|for|with|is|my|your|our)\\b)([A-Za-z0-9_\\-]+)\\s+dot\\s+(\(extensions))\\b", with: "$1.$2", options: .cached)
         s = s.replacingOccurrences(of: "(?i)(^|\\s)dot\\s+(env|gitignore|zshrc|bashrc)\\b", with: "$1.$2", options: .cached)
+        // Files every project has, written the way they are always written: "read me dot md" -> README.md.
+        for (pattern, written) in commonFiles { s = s.replacingOccurrences(of: pattern, with: written, options: .cached) }
         // Acronyms and product spellings, whole words only.
         for (spoken, written) in acronyms {
             s = s.replacingOccurrences(of: "(?i)(?<![\\w.])\(spoken)(?![\\w])", with: written, options: .cached)

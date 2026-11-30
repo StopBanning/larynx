@@ -221,7 +221,7 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
             defer { session.reset() }
             do {
                 let screen = session.contextTerms
-                var result = try await finish(samples, clean: wantsClean, mode: mode, style: session.style)
+                var result = try await finish(samples, clean: wantsClean, mode: mode, style: session.style, screenTerms: screen ?? [])
                 let finished = Date()
                 session.timing.asrMs = result.asrMs
                 session.timing.cleanMs = result.totalMs - result.asrMs

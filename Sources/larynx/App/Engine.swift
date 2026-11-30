@@ -75,7 +75,8 @@ func requestMicrophone() async -> Bool {
 }
 
 /// Transcribes, optionally cleans, and reports timing for one utterance.
-func finish(_ samples: [Float], clean: Bool, mode: CleanupMode = .standard, style: Style = .casual, tidy: Bool = !verbatim) async throws -> Transcript {
+func finish(_ samples: [Float], clean: Bool, mode: CleanupMode = .standard, style: Style = .casual, screenTerms: [String] = [],
+            tidy: Bool = !verbatim) async throws -> Transcript {
     let started = Date()
     try await Loader.shared.task.value
     if !inApp { await Loader.shared.vocabulary.value }  // command line: results should be repeatable
@@ -89,7 +90,7 @@ func finish(_ samples: [Float], clean: Bool, mode: CleanupMode = .standard, styl
     let rewrite = (option("--rewrite") ?? settings.string(.rewrite)) == "auto"
     let context = Pipeline.Context(tidy: tidy, rewrite: rewrite, forceRewrite: clean,
                                    snippets: tidy ? Snippets.load() : [:], dictionary: tidy ? Dictionary.load() : [:],
-                                   caseTerms: vocabularyCache.terms, settings: settings, style: style)
+                                   caseTerms: vocabularyCache.terms, screenTerms: screenTerms, settings: settings, style: style)
     var result = await Pipeline().run(input, context: context)
     result.confidence = (Double(heard.confidence) * 1000).rounded() / 1000
     let doubtful = Doubt.words(heard.words.map { ($0.word, $0.confidence) }, finalText: result.text,
