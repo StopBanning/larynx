@@ -27,7 +27,8 @@ You need an Apple Silicon Mac with macOS 15 or later. Paste this into Terminal:
 curl -fsSL https://raw.githubusercontent.com/StopBanning/larynx/main/scripts/install.sh | zsh
 ```
 
-This builds Larynx from source into `~/Applications` and opens it. The first build takes a few minutes. If Apple's
+This builds the newest Larynx release from source into `~/Applications` and opens it (`LARYNX_REF=main` before
+`zsh` builds the latest code instead). The first build takes a few minutes. If Apple's
 free command-line developer tools aren't installed, the script opens their installer for you. They need to be
 version 26 or newer (Swift 6.2); on older tools the script says so and how to update.
 

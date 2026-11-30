@@ -34,6 +34,18 @@ def main():
 
     try:
         env = dict(os.environ, HOME=str(home), LARYNX_SIGN="adhoc", LARYNX_NO_OPEN="1")
+        # Run from outside a checkout, the installer fetches the newest release tag, not main; run again, it updates.
+        lone = home / "lone"; lone.mkdir()
+        shutil.copy(ROOT / "scripts/install.sh", lone / "install.sh")
+        newest = subprocess.run(["git", "ls-remote", "--tags", "--refs", "--sort=-v:refname", "https://github.com/StopBanning/larynx", "v*"],
+                                capture_output=True, text=True).stdout.split("\n")[0].split("refs/tags/")[-1]
+        fetch_env = dict(env, LARYNX_DIR=str(home / "src"), LARYNX_FETCH_ONLY="1")
+        for attempt in ("fresh", "update"):
+            f = subprocess.run(["zsh", str(lone / "install.sh")], env=fetch_env, capture_output=True, text=True, timeout=300)
+            head = subprocess.run(["git", "-C", str(home / "src"), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            tag = subprocess.run(["git", "ls-remote", "https://github.com/StopBanning/larynx", f"refs/tags/{newest}^{{}}", f"refs/tags/{newest}"],
+                                 capture_output=True, text=True).stdout.split()
+            check(f.returncode == 0 and bool(newest) and head in tag and newest in f.stdout, f"{attempt} fetch checks out the newest release ({newest})")
         r = subprocess.run(["zsh", str(ROOT / "scripts/install.sh")], env=env, capture_output=True, text=True, timeout=1800)
         check(r.returncode == 0, "install.sh finished")
         check(not (home / "Library/Application Support/Larynx").exists(), "no Larynx data in the new home (first launch starts at setup)")

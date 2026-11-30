@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The installer builds the newest release, not the latest code.** Running the install line fetches the newest tagged release (or updates to it), so a change reaches you only once it is released. `LARYNX_REF=main` builds the latest code instead.
+
 - **File and code names come out the way your project writes them.** In AI apps (Claude, ChatGPT, Cursor, VS Code, Zed, Xcode and terminals), saying "update user service dot ts" writes UserService.ts when that name is on screen (the window title, the text in the field, or your recent dictations into that app), and "the slash joiner function" writes slashJoiner. A project that writes user_service.py or api-client.ts gets those spellings. Names that start like an ordinary phrase ("is enabled", "has value") are only matched with their extension, so "the toggle is enabled" stays as it is. In every app, "read me dot md" now writes README.md, and the same goes for CHANGELOG.md, CLAUDE.md, AGENTS.md, Package.swift, Dockerfile and ".gitignore".
 
 - **No more long wait after a pause when the live preview was on.** After a few minutes idle the speech model has to wake up, and the live preview could start transcribing while it did, so your final words waited behind both (6.9 s for nine words once). The preview now waits until the model is awake.

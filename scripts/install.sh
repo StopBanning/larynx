@@ -6,6 +6,7 @@
 #
 # LARYNX_DIR picks where the source goes (default ~/.larynx-src). Run it again to update. LARYNX_SIGN=adhoc (no
 # certificate, ad hoc signature), LARYNX_KEYCHAIN and LARYNX_NO_WARM=1 pass through to make-app.sh; LARYNX_NO_OPEN=1 builds without opening (tests/install.py, CI).
+# LARYNX_REF picks what to build (default: the newest release tag); LARYNX_FETCH_ONLY=1 stops after fetching.
 set -euo pipefail
 say() { print -P "%F{cyan}larynx:%f $*"; }
 fail() { print -P "%F{red}larynx:%f $*" >&2; exit 1; }
@@ -37,14 +38,21 @@ if [[ -f "$here/Package.swift" ]] && grep -q larynx "$here/Package.swift" 2>/dev
   src="${here:a}"
 else
   src="${LARYNX_DIR:-$HOME/.larynx-src}"
+  repo=https://github.com/StopBanning/larynx
+  # The newest release, not whatever was merged last: a change reaches people when it is tagged.
+  # LARYNX_REF=main (or any branch or tag) builds that instead.
+  ref="${LARYNX_REF:-$(git ls-remote --tags --refs --sort=-v:refname "$repo" 'v*' 2>/dev/null | head -1 | sed 's|.*refs/tags/||')}"
+  [[ -n "$ref" ]] || fail "Couldn't reach GitHub to find the newest Larynx release. Check the internet connection and try again."
   if [[ -d "$src/.git" ]]; then
-    say "Updating the source in $src"
-    git -C "$src" pull --ff-only --quiet
+    say "Updating the source in $src to $ref"
   else
-    say "Fetching the source into $src"
-    git clone --depth 1 --quiet https://github.com/StopBanning/larynx "$src"
+    say "Fetching Larynx $ref into $src"
+    git init --quiet "$src"
   fi
+  git -C "$src" fetch --quiet --depth 1 "$repo" "$ref" || fail "Couldn't fetch Larynx $ref from GitHub. Check the internet connection and try again."
+  git -C "$src" checkout --quiet --force --detach FETCH_HEAD
 fi
+if [[ -n "${LARYNX_FETCH_ONLY:-}" ]]; then say "Fetched the source (LARYNX_FETCH_ONLY: not built)"; exit 0; fi
 
 # A free certificate made on this Mac, once, so each update keeps the same signature and macOS keeps Larynx's
 # permissions (an ad hoc signature looks like a new app every time). Never fatal: without it the build is ad hoc.
