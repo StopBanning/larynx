@@ -33,6 +33,7 @@ final class SettingsWindow {
                                       ("model-states", AnyView(Form {
                                           Section("Downloading") { ModelRow(state: .downloading(fraction: 0.35, megabytes: 212, of: 603, secondsLeft: 140), preparingSeconds: 0) }
                                           Section("Preparing") { ModelRow(state: .preparing, preparingSeconds: 72) }
+                                          Section("Failed") { ModelRow(state: .failed(reason: "This Mac isn't connected to the internet", retryIn: 30), preparingSeconds: 0) }
                                           Section("Ready") { ModelRow(state: .ready, preparingSeconds: 0) }
                                       }.formStyle(.grouped))),
                                       ("permissions-missing", AnyView(Form {

@@ -327,6 +327,16 @@ private let tone: [Float] = (0..<16_000).map { sinf(Float($0) * 0.05) * 0.2 }
     // All but the last few percent on disk and not loaded yet: macOS is preparing it.
     #expect(ModelSetup.state(loaded: false, bytes: 590 * mb, expected: 600 * mb, bytesPerSecond: 0) == .preparing)
     #expect(ModelSetup.state(loaded: false, bytes: 700 * mb, expected: 600 * mb, bytesPerSecond: nil) == .preparing)
+    // A failed try says so until the next one starts; then the download shows again. Loaded still wins.
+    let now = Date()
+    #expect(ModelSetup.state(loaded: false, bytes: 150 * mb, expected: 600 * mb, bytesPerSecond: nil,
+                             failure: ("No internet", now.addingTimeInterval(29.5)), now: now) == .failed(reason: "No internet", retryIn: 30))
+    #expect(ModelSetup.state(loaded: false, bytes: 150 * mb, expected: 600 * mb, bytesPerSecond: nil,
+                             failure: ("No internet", now.addingTimeInterval(-1)), now: now)
+            == .downloading(fraction: 0.25, megabytes: 150, of: 600, secondsLeft: nil))
+    #expect(ModelSetup.state(loaded: true, bytes: 0, expected: 600 * mb, bytesPerSecond: nil, failure: ("x", now.addingTimeInterval(60)), now: now) == .ready)
+    #expect(ModelSetup.plainReason(URLError(.notConnectedToInternet)) == "This Mac isn't connected to the internet")
+    #expect(ModelSetup.plainReason(CocoaError(.fileWriteOutOfSpace)).hasPrefix("There isn't enough free disk space"))
     // Loaded wins, whatever the folder says.
     #expect(ModelSetup.state(loaded: true, bytes: 0, expected: 600 * mb, bytesPerSecond: nil) == .ready)
     #expect(ModelSetup.timeLeft(8) == "about 10 s" && ModelSetup.timeLeft(41) == "about 50 s")

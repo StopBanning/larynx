@@ -84,9 +84,10 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
     // A failed download or load tries again by itself (10 s, 30 s, then every 2 minutes) and says so.
     var attempt = 0
     while true {
-        do { try await Loader.shared.task.value; break } catch {
+        do { try await Loader.shared.task.value; ModelLoadFailure.shared.current = nil; break } catch {
             attempt += 1
             let wait = attempt == 1 ? 10 : attempt == 2 ? 30 : 120
+            ModelLoadFailure.shared.current = (ModelSetup.plainReason(error), Date().addingTimeInterval(Double(wait)))
             log("speech model failed to load (try \(attempt)), trying again in \(wait) s: \(error)")
             setStatus("Model failed to load: trying again in \(wait) s. Check the internet connection")
             try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
