@@ -89,3 +89,19 @@ private final class Probe {
     q.release(after: 1.0)
     #expect(q.events == ["down", "cancel"])
 }
+
+@Test func howLateAPressWasHandledReadsEitherKeyEventClock() {
+    let tb: (numer: UInt32, denom: UInt32) = (125, 3)  // Apple silicon: one mach tick is 41.67 ns
+    let machNow: UInt64 = 780_000_000_000, nanosNow: UInt64 = 32_500_000_000_000
+    // Stamp in mach ticks, half a second (12 million ticks) ago.
+    let a = Hotkey.secondsAgo(machNow - 12_000_000, machNow: machNow, nanosNow: nanosNow, timebase: tb)
+    #expect(a != nil && abs(a! - 0.5) < 0.001)
+    // Stamp in nanoseconds, 1.2 s ago.
+    let b = Hotkey.secondsAgo(nanosNow - 1_200_000_000, machNow: machNow, nanosNow: nanosNow, timebase: tb)
+    #expect(b != nil && abs(b! - 1.2) < 0.001)
+    // No stamp (a synthetic press), or one that fits neither clock.
+    #expect(Hotkey.secondsAgo(0, machNow: machNow, nanosNow: nanosNow, timebase: tb) == nil)
+    #expect(Hotkey.secondsAgo(nanosNow + 5, machNow: machNow, nanosNow: nanosNow, timebase: tb) == nil)
+    // A press handled without an event (tests, synthetic keys) has no lateness.
+    #expect(Probe().hotkey.secondsSincePress() == nil)
+}

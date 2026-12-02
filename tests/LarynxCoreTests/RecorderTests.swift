@@ -33,3 +33,19 @@ private func clip(speech: Double, pause: Double) -> [Float] {
     #expect(b.samples == second)
     #expect(r.stop().isEmpty)  // handed over once: never the same audio twice
 }
+
+@Test func aLateStartKeepsWhatWasSaidSinceThePress() {
+
+    let ring = (0..<Int(Recorder.sampleRate * (Recorder.preRoll + Recorder.maxCatchUp))).map { Float($0) }
+    // On time: only the moment just before the press, as before.
+    #expect(Recorder.fromPress(ring, lateBy: 0).count == Int(Recorder.sampleRate * Recorder.preRoll))
+    // Handled a second late: that second comes too, ending with the newest sample.
+    let late = Recorder.fromPress(ring, lateBy: 1.0)
+    #expect(late.count == Int(Recorder.sampleRate * (Recorder.preRoll + 1.0)))
+    #expect(late.last == ring.last)
+    // Very late: as far back as the ring reaches, no further.
+    #expect(Recorder.fromPress(ring, lateBy: 9.0).count == ring.count)
+    // Nonsense lateness counts as on time.
+    #expect(Recorder.fromPress(ring, lateBy: -3).count == Int(Recorder.sampleRate * Recorder.preRoll))
+    #expect(Recorder.fromPress([], lateBy: 1).isEmpty)
+}

@@ -21,12 +21,16 @@ public final class Recorder: @unchecked Sendable {
     private var lastLevel: Float = 0
     /// How long the microphone stays open after a dictation (seconds; 0 closes it at once). A warm microphone starts
     /// instantly and includes `preRoll` from just before the press; a cold one takes 150-300 ms, enough to lose the
-    /// first syllable. While warm, audio only passes through a `preRoll`-long ring in memory and is never kept.
+    /// first syllable. While warm, audio only passes through a short ring in memory (`preRoll` + `maxCatchUp`) and is
+    /// never kept.
     public var warmSeconds: () -> Double = { 0 }
     /// The microphone to use (a CoreAudio device UID, `micDevice`); empty or unplugged means the system default.
     public var deviceUID: () -> String = { "" }
     private var activeUID = ""
     public static let preRoll: Double = 0.15
+    /// How far back a late start can reach: on a busy Mac Larynx sometimes handles the press 0.5-2 s after the key
+    /// went down (Dec 1: 62 of 238 presses over 0.3 s, one 9 s), and the words said meanwhile were lost.
+    public static let maxCatchUp: Double = 2.0
     private var ring: [Float] = []
     private var cooling: DispatchWorkItem?
     /// True while `stopAfterTail` is still listening past key-up; a `start()` then takes over instead.
@@ -60,7 +64,9 @@ public final class Recorder: @unchecked Sendable {
         watch()
     }
 
-    public func start() throws {
+    /// Starts a recording. `lateBy` is how long ago the key went down: with a warm microphone the recording starts
+    /// from the press itself (up to `maxCatchUp` back), not from whenever Larynx got to it.
+    public func start(lateBy: Double = 0) throws {
         if isRecording {
             // A new press while the last dictation's tail is still recording: hand that recording over and keep the
             // microphone running for the new one.
@@ -77,7 +83,9 @@ public final class Recorder: @unchecked Sendable {
         if engine.isRunning, deviceUID() != activeUID { coolDownNow() }
         if engine.isRunning {
             // Still warm from the last dictation: start at once, with the moment just before the press.
-            lock.withLock { samples = ring; ring.removeAll(keepingCapacity: true); isRecording = true }
+            lock.withLock {
+                samples = Recorder.fromPress(ring, lateBy: lateBy); ring.removeAll(keepingCapacity: true); isRecording = true
+            }
             return
         }
         lock.lock(); samples.removeAll(keepingCapacity: true); ring.removeAll(); lock.unlock()
@@ -91,6 +99,12 @@ public final class Recorder: @unchecked Sendable {
             try open()
         }
         lock.withLock { isRecording = true }
+    }
+
+    /// The part of the warm ring that belongs to this press: `preRoll` before it plus however late the start was.
+    static func fromPress(_ ring: [Float], lateBy: Double) -> [Float] {
+        let back = Recorder.preRoll + min(max(lateBy, 0), Recorder.maxCatchUp)
+        return Array(ring.suffix(Int(Recorder.sampleRate * back)))
     }
 
     /// What went wrong the last time the microphone needed a second try (for the log), or nil.
@@ -242,9 +256,9 @@ public final class Recorder: @unchecked Sendable {
         if isRecording {
             samples.append(contentsOf: chunk)
         } else {
-            // Warm but not recording: keep only the last `preRoll` seconds, to put in front of the next press.
+            // Warm but not recording: keep only the last few seconds, to put in front of the next press.
             ring.append(contentsOf: chunk)
-            let keep = Int(Recorder.sampleRate * Recorder.preRoll)
+            let keep = Int(Recorder.sampleRate * (Recorder.preRoll + Recorder.maxCatchUp))
             if ring.count > keep { ring.removeFirst(ring.count - keep) }
         }
         lastLevel = rms

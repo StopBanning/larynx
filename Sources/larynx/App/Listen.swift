@@ -122,7 +122,9 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
             }
         }
         let micStart = Date()
-        do { try recorder.start() } catch {
+        // How long ago the key really went down: a busy Mac can get to the press seconds late (Dec 1).
+        let late = activeHotkey?.secondsSincePress()
+        do { try recorder.start(lateBy: late ?? 0) } catch {
             session.reset(); log("microphone would not open: \(error)")
             setStatus("The microphone would not open")
             if inApp { Task { @MainActor in Pill.shared.message("The microphone would not open. Check it in Settings", symbol: "mic.slash", tint: .systemOrange, seconds: 3) } }
@@ -153,7 +155,7 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
         }
         NSSound(named: "Tink")?.play()
         setStatus("Listening...", recording: true)
-        log("recording... [\(session.target?.bundleIdentifier ?? "?")] mic \(micMs) ms")
+        log("recording... [\(session.target?.bundleIdentifier ?? "?")] mic \(micMs) ms, late \(late.map { "\(Int($0 * 1000)) ms" } ?? "?")")
         // Names on screen for this dictation, gathered and turned into a vocabulary while you speak (never waited for).
         if inApp, !session.privateField { startContext(for: session) }
         guard inApp, Pill.enabled else { return }
