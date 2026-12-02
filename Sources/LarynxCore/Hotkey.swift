@@ -35,6 +35,10 @@ public final class Hotkey: @unchecked Sendable {
     public var toggleKeys: [Key] = []
     /// The key that started the current dictation (the professional key changes how it is cleaned up).
     public private(set) var pressedKey: Key?
+    /// The key event's own timestamp for the current press (0 when unknown): how late Larynx got to it is measured
+    /// from here, so a busy Mac that handles the press late doesn't cut off the first words.
+    public private(set) var pressStamp: UInt64 = 0
+    private var eventStamp: UInt64 = 0
     private let onDown: () -> Void
     private let onUp: () -> Void
     private let onCancel: () -> Void
@@ -55,6 +59,33 @@ public final class Hotkey: @unchecked Sendable {
     static let tapSeconds: TimeInterval = 0.35
     /// The second tap must start within this long after the first one ended.
     static let doubleTapGap: TimeInterval = 0.4
+
+    /// How long ago the current press happened, by the key event's clock; nil when unknown.
+    public func secondsSincePress() -> Double? { Hotkey.secondsAgo(pressStamp) }
+
+    /// Seconds from a key event's timestamp to now. CGEvent timestamps are documented as nanoseconds since startup
+    /// but have been mach ticks on some Macs, so this takes whichever clock puts the press in the last minute
+    /// (on Apple silicon the two differ about 40 times, so only one can fit). Nil when neither does.
+    static func secondsAgo(_ stamp: UInt64, machNow: UInt64 = mach_absolute_time(),
+                           nanosNow: UInt64 = clock_gettime_nsec_np(CLOCK_UPTIME_RAW),
+                           timebase: (numer: UInt32, denom: UInt32) = Hotkey.timebase) -> Double? {
+        guard stamp > 0 else { return nil }
+        if stamp <= machNow {
+            let s = Double(machNow - stamp) * Double(timebase.numer) / Double(timebase.denom) / 1e9
+            if s < 60 { return s }
+        }
+        if stamp <= nanosNow {
+            let s = Double(nanosNow - stamp) / 1e9
+            if s < 60 { return s }
+        }
+        return nil
+    }
+
+    static let timebase: (numer: UInt32, denom: UInt32) = {
+        var info = mach_timebase_info_data_t()
+        mach_timebase_info(&info)
+        return (info.numer, info.denom)
+    }()
 
     public convenience init(key: Key, onDown: @escaping () -> Void, onUp: @escaping () -> Void) {
         self.init(keys: [key], onDown: onDown, onUp: onUp, onCancel: {})
@@ -122,6 +153,8 @@ public final class Hotkey: @unchecked Sendable {
             FileHandle.standardError.write(Data("larynx key: code \(code) flags \(event.flags.rawValue)\n".utf8))
         }
         guard let key = (keys + toggleKeys).first(where: { $0.keyCode == code }) else { return }
+        eventStamp = event.timestamp
+        defer { eventStamp = 0 }
         keyChanged(key, pressed: event.flags.contains(key.flag))
     }
 
@@ -141,6 +174,7 @@ public final class Hotkey: @unchecked Sendable {
         if pressed {
             guard !isDown, !swallowUp else { return }
             if isLocked { isLocked = false; swallowUp = true; onUp(); return }  // any talk key finishes hands-free
+            pressStamp = eventStamp
             if isToggle { pressedKey = key; swallowUp = true; onDown(); isLocked = true; onLock(); return }
             guard !cancelled else { return }
             isDown = true

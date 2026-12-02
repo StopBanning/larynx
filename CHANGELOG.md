@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- First words no longer lost when a busy Mac handles the talk key late. On Dec 1, with memory full, 62 of 238 presses
+  started recording more than 0.3 s after the key went down (one 9 s), and five came back "heard nothing". With the
+  microphone still warm, the recording now starts from the key event's own time, up to 2 s back; the warm buffer
+  grew from 0.15 s to 2.15 s, still memory only. The log's "recording..." line shows how late each press was handled.
+
 ## 0.8.0 (Nov 30, 2026): "Steady"
 
 Twelve days of fixes for a first install and for daily use. The installer now builds the newest release instead of the
