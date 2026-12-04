@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The microphone no longer stops working after a webcam reconnects. On Dec 4 Toaster opened the C270 webcam, macOS
+  gave its microphone a new device number, and every press after that said "The microphone would not open" until
+  Larynx was restarted: the audio engine kept asking for the old number. Larynx now reads the current microphone from
+  macOS on every start, and a warm microphone starts over when that device changes.
 - First words no longer lost when a busy Mac handles the talk key late. On Dec 1, with memory full, 62 of 238 presses
   started recording more than 0.3 s after the key went down (one 9 s), and five came back "heard nothing". With the
   microphone still warm, the recording now starts from the key event's own time, up to 2 s back; the warm buffer

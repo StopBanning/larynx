@@ -49,3 +49,15 @@ private func clip(speech: Double, pause: Double) -> [Float] {
     #expect(Recorder.fromPress(ring, lateBy: -3).count == Int(Recorder.sampleRate * Recorder.preRoll))
     #expect(Recorder.fromPress([], lateBy: 1).isEmpty)
 }
+
+/// Dec 4: the webcam's microphone was renumbered (153 -> 116) and AVAudioEngine kept asking for 153. The recorder now
+/// names the device itself, read fresh each time.
+@Test func theMicrophoneIsTheChosenOneElseTheSystemDefaultAsItIsNow() {
+    let hasInput: (UInt32) -> Bool = { $0 == 116 || $0 == 120 }
+    #expect(AudioDevices.pick(chosen: 120, systemDefault: 116, hasInput: hasInput) == 120)
+    #expect(AudioDevices.pick(chosen: nil, systemDefault: 116, hasInput: hasInput) == 116)
+    // A default with no input (or none at all) is left to AVAudioEngine.
+    #expect(AudioDevices.pick(chosen: nil, systemDefault: 73, hasInput: hasInput) == nil)
+    #expect(AudioDevices.pick(chosen: nil, systemDefault: 0, hasInput: hasInput) == nil)
+    #expect(AudioDevices.pick(chosen: nil, systemDefault: nil, hasInput: hasInput) == nil)
+}
