@@ -27,6 +27,8 @@ public final class Recorder: @unchecked Sendable {
     /// The microphone to use (a CoreAudio device UID, `micDevice`); empty or unplugged means the system default.
     public var deviceUID: () -> String = { "" }
     private var activeUID = ""
+    /// The device the engine was pointed at (0 = left to AVAudioEngine).
+    private var activeDevice = AudioDeviceID(0)
     public static let preRoll: Double = 0.15
     /// How far back a late start can reach: on a busy Mac Larynx sometimes handles the press 0.5-2 s after the key
     /// went down (Dec 1: 62 of 238 presses over 0.3 s, one 9 s), and the words said meanwhile were lost.
@@ -80,7 +82,8 @@ public final class Recorder: @unchecked Sendable {
         }
         cooling?.cancel(); cooling = nil
         // A different microphone was picked while the engine stayed warm: start over on the new one.
-        if engine.isRunning, deviceUID() != activeUID { coolDownNow() }
+        // The same when the system default input changed or was renumbered (a webcam reconnected).
+        if engine.isRunning, deviceUID() != activeUID || (activeDevice != 0 && AudioDevices.current(chosenUID: activeUID) != activeDevice) { coolDownNow() }
         if engine.isRunning {
             // Still warm from the last dictation: start at once, with the moment just before the press.
             lock.withLock {
@@ -113,10 +116,14 @@ public final class Recorder: @unchecked Sendable {
     private func open() throws {
         let input = engine.inputNode
         // Point the input at the chosen microphone before reading its format (system default if it's gone).
+        // Always by its current device number, the default included: AVAudioEngine's own idea of the default can be a
+        // device that no longer exists (see AudioDevices.current).
         let uid = deviceUID()
-        if !uid.isEmpty, var device = AudioDevices.id(forUID: uid), let unit = input.audioUnit {
-            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device,
-                                 UInt32(MemoryLayout<AudioDeviceID>.size))
+        activeDevice = 0
+        if var device = AudioDevices.current(chosenUID: uid), let unit = input.audioUnit,
+           AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device,
+                                UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr {
+            activeDevice = device
         }
         activeUID = uid
         let format = input.outputFormat(forBus: 0)
