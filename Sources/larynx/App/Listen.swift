@@ -164,7 +164,7 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
         session.previewTimer = Timer.scheduledTimer(withTimeInterval: 0.8, repeats: true) { [weak session] _ in
             Task { @MainActor in
                 guard let session, session.isCurrentRecording, !ListenSession.previewBusy, !ListenSession.warming, recorder.isRecording,
-                      Date() >= ListenSession.nextPreview else { return }
+                      Date() >= ListenSession.nextPreview, BusyMac.allowsPreview(load: loadAverage()) else { return }
                 let all = recorder.snapshot()
                 guard Double(all.count) / Recorder.sampleRate >= 0.5 else { return }
                 let window = Int(Recorder.sampleRate * 12)

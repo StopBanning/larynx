@@ -10,6 +10,10 @@
   started recording more than 0.3 s after the key went down (one 9 s), and five came back "heard nothing". With the
   microphone still warm, the recording now starts from the key event's own time, up to 2 s back; the warm buffer
   grew from 0.15 s to 2.15 s, still memory only. The log's "recording..." line shows how late each press was handled.
+- Faster text on a busy Mac. Over 30 days of dictation, when the Mac was busy (a load of 8 or more on 12 cores), a
+  live preview still running at key-up made the text 3 to 4 times more likely to take over a second (15-22% against
+  4-6%), because the final words waited behind it. A busy Mac now skips the live words in the pill; the text itself
+  is unchanged.
 
 ## 0.8.0 (Nov 30, 2026): "Steady"
 
