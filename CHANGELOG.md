@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- A test of whether listening a little longer keeps the last word. Since Dec 3 more recordings end within 0.15 s of
+  the last word (about 1 in 4, up from 1 in 15), and the speech model can drop a word with so little pause after it.
+  After each paste, Larynx now transcribes the dictation again with 0.3 s more of what the warm microphone heard after
+  the key, and logs whether the words came out the same. The paste never changes; a different result is kept in
+  History as a `shadow:tail` step, never for a password field.
 - The microphone reconnects by itself when it goes dead. On Dec 11 a test app reset the webcam, and every press after
   that got no audio at all until Larynx was restarted by hand. Now two presses in a row with the key held a second or
   more and no audio at all restart Larynx, at most once every 10 minutes. A muted microphone still sends silent audio,

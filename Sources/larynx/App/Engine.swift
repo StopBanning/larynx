@@ -131,3 +131,16 @@ func addContextShadow(_ result: inout Transcript, screen: [String]?) async {
     result.steps.insert(Step(stage: "shadow:context", before: text, after: proposal, applied: false), at: cutAt ?? result.steps.count)
 }
 
+
+/// Shadow test (Dec 11): the same speech model on the recording as it was and with `extra`, the audio from just after
+/// the key came up. Recorded only when the words differ; the paste is never changed. Logs "same" or "changed" each
+/// time, so the share of dictations a longer listen would change can be counted from the log.
+func addTailShadow(_ result: inout Transcript, samples: [Float], extra: [Float]?) async {
+    guard let extra, !extra.isEmpty else { return }
+    let asItWas = try? await transcriber.transcribe(samples)
+    let longer = try? await transcriber.transcribe(samples + extra)
+    guard let asItWas, let longer else { return }
+    let same = TailShadow.sameWords(asItWas, longer)
+    log("tail shadow: \(same ? "same" : "changed") with \(extra.count * 1000 / Int(Recorder.sampleRate)) ms more after the key")
+    if !same { result.steps.append(Step(stage: "shadow:tail", before: asItWas, after: longer, applied: false)) }
+}

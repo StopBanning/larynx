@@ -202,6 +202,8 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
         let (samples, tailMs) = await recorder.stopAfterTail()
         session.timing.tailMs = tailMs
         if tailMs > 0 { log("kept listening \(tailMs) ms after the key: a word was still being said") }
+        // Shadow test (Dec 11): 0.3 s more of what the warm microphone hears after the key, transcribed after the paste.
+        let afterRelease: Task<[Float]?, Never>? = inApp ? Task { await recorder.afterStop(seconds: 0.3) } : nil
         let app = session.target
         let heldFor = keyUp.timeIntervalSince(session.pressedAt), audioFor = Double(samples.count) / Recorder.sampleRate
         if inApp, deadMic.press(heldSeconds: heldFor, audioSeconds: audioFor, lastRestart: UserDefaults.standard.object(forKey: "deadMicRestart") as? Date) {
@@ -293,6 +295,7 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
                 let pending = await saving.value
                 if ms(since: saveWait) > 100 { log("the save to History finished \(ms(since: saveWait)) ms after the words were delivered") }
                 await addContextShadow(&result, screen: screen)
+                if !privateField { await addTailShadow(&result, samples: samples, extra: await afterRelease?.value) }
                 // Off the main thread: encoding the kept audio and writing the row take 15-50 ms, and the talk key is
                 // heard on the main thread.
                 let (finalResult, label, timing) = (result, delivery.label, session.timing)
