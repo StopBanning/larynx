@@ -97,6 +97,11 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
     _ = Loader.shared.vocabulary  // starts loading in the background
     if inApp { Task { @MainActor in MeetingController.shared.recoverCutOff() } }
     if inApp { switchAppsBackAtQuit() }
+    // LARYNX_TEST_RESTART_AFTER=<seconds>: restart once as a dead microphone would, to check the restart itself.
+    // The new copy is opened without it, so it never loops.
+    if inApp, let after = ProcessInfo.processInfo.environment["LARYNX_TEST_RESTART_AFTER"].flatMap(Double.init) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + after) { log("test: restarting as a dead microphone would"); restartLarynx() }
+    }
 
     // Each press is one utterance with its own target app, captured at key-down, so switching apps mid-sentence
     // (or a slow result) never sends text to the wrong place.
@@ -203,8 +208,17 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
         session.timing.tailMs = tailMs
         if tailMs > 0 { log("kept listening \(tailMs) ms after the key: a word was still being said") }
         let app = session.target
-        guard Double(samples.count) / Recorder.sampleRate >= 0.3 else {
-            let held = keyUp.timeIntervalSince(session.pressedAt)
+        let heldFor = keyUp.timeIntervalSince(session.pressedAt), audioFor = Double(samples.count) / Recorder.sampleRate
+        if inApp, deadMic.press(heldSeconds: heldFor, audioSeconds: audioFor, lastRestart: UserDefaults.standard.object(forKey: "deadMicRestart") as? Date) {
+            session.reset()
+            log("no audio at all on two presses in a row: restarting Larynx to reconnect the microphone")
+            Pill.shared.message("Reconnecting the microphone…", symbol: "arrow.clockwise", tint: .systemOrange, seconds: 3)
+            UserDefaults.standard.set(Date(), forKey: "deadMicRestart")
+            restartLarynx()
+            return
+        }
+        guard audioFor >= 0.3 else {
+            let held = heldFor
             session.reset()
             if held >= 1.0 {
                 // Held for a second or more and almost no audio came in: the microphone, not a tap.
@@ -495,6 +509,18 @@ enum Undo {
     }
 }
 
+
+/// Counts presses that got no audio at all (see DeadMic).
+@MainActor var deadMic = DeadMic()
+
+/// Opens a fresh copy of Larynx, then quits this one: what fixed a dead microphone connection on Dec 11.
+@MainActor func restartLarynx() {
+    let config = NSWorkspace.OpenConfiguration()
+    config.createsNewApplicationInstance = true
+    NSWorkspace.shared.openApplication(at: Bundle.main.bundleURL, configuration: config) { _, _ in
+        DispatchQueue.main.async { NSApp.terminate(nil) }
+    }
+}
 
 /// The machine's 1-minute load average, recorded with each dictation (is the Mac busy when one is slow?).
 func loadAverage() -> Double? {
