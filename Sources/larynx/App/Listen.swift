@@ -97,11 +97,6 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
     _ = Loader.shared.vocabulary  // starts loading in the background
     if inApp { Task { @MainActor in MeetingController.shared.recoverCutOff() } }
     if inApp { switchAppsBackAtQuit() }
-    // LARYNX_TEST_RESTART_AFTER=<seconds>: restart once as a dead microphone would, to check the restart itself.
-    // The new copy is opened without it, so it never loops.
-    if inApp, let after = ProcessInfo.processInfo.environment["LARYNX_TEST_RESTART_AFTER"].flatMap(Double.init) {
-        DispatchQueue.main.asyncAfter(deadline: .now() + after) { log("test: restarting as a dead microphone would"); restartLarynx() }
-    }
 
     // Each press is one utterance with its own target app, captured at key-down, so switching apps mid-sentence
     // (or a slow result) never sends text to the wrong place.
