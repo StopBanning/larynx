@@ -206,6 +206,23 @@ public final class Recorder: @unchecked Sendable {
         return (stop(), ms)
     }
 
+    /// The audio from just after a recording stopped, while the microphone stays warm: `seconds` of it, or nil when the
+    /// microphone closed or a new press started first. For the after-release shadow test (Dec 11): would listening a
+    /// little longer after the key comes up have kept the last word?
+    public func afterStop(seconds: Double) async -> [Float]? {
+        let need = Int(Recorder.sampleRate * seconds)
+        let started = Date()
+        while Date().timeIntervalSince(started) < seconds + 0.5 {
+            try? await Task.sleep(nanoseconds: 50_000_000)
+            let (busy, got): (Bool, [Float]?) = lock.withLock {
+                (isRecording, ring.count >= need ? Array(ring.prefix(need)) : nil)
+            }
+            if busy { return nil }
+            if let got { return got }
+        }
+        return nil
+    }
+
     /// Is someone still talking at the end of `samples`? The last 100 ms is well above the clip's own noise floor.
     public static func speechAtEnd(_ samples: [Float]) -> Bool {
         let frame = Int(sampleRate * 0.05)
