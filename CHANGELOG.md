@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The microphone reconnects by itself when it goes dead. On Dec 11 a test app reset the webcam, and every press after
+  that got no audio at all until Larynx was restarted by hand. Now two presses in a row with the key held a second or
+  more and no audio at all restart Larynx, at most once every 10 minutes. A muted microphone still sends silent audio,
+  so it doesn't count.
 - The microphone no longer stops working after a webcam reconnects. On Dec 4 Toaster opened the C270 webcam, macOS
   gave its microphone a new device number, and every press after that said "The microphone would not open" until
   Larynx was restarted: the audio engine kept asking for the old number. Larynx now reads the current microphone from
