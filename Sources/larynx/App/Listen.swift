@@ -195,12 +195,14 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
         recorder.willStop()  // a press before this recording is collected gets one of its own
         if inApp { DispatchQueue.main.async { MeetingController.shared.setDictating(false) } }
         session.stopPreview()
-        let keyUp = Date()
+        let keyUp = Date(), keyUpHost = mach_absolute_time()
         session.timing.load = loadAverage()
         session.timing.previewRunning = ListenSession.previewBusy
         Task { @MainActor in
-        let (samples, tailMs) = await recorder.stopAfterTail()
+        let (samples, tailMs, behindMs) = await recorder.stopAfterTail(keyUp: keyUpHost)
         session.timing.tailMs = tailMs
+        session.timing.micBehindMs = behindMs
+        if let behindMs, behindMs >= 50 { log("the microphone's audio was \(behindMs) ms behind at key-up: waited for it") }
         if tailMs > 0 { log("kept listening \(tailMs) ms after the key: a word was still being said") }
         // Shadow test (Dec 11): 0.3 s more of what the warm microphone hears after the key, transcribed after the paste.
         let afterRelease: Task<[Float]?, Never>? = inApp ? Task { await recorder.afterStop(seconds: 0.3) } : nil

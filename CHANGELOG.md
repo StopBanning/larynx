@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The last word is no longer cut off. A day of the after-release test (Dec 11-12) showed 0.3 s more audio changed 65
+  of 209 dictations, most of them by adding the last word ("send it to the" became "send it to the team"; an example, not a real dictation). Audio from the
+  microphone arrives in buffers a little after it is said, and Larynx stopped the moment the key came up. Now it waits
+  until the microphone's audio has reached 0.1 s past the key coming up (at most 0.6 s), then keeps the existing
+  check for a word still being said. The log says when the audio was 50 ms or more behind.
 - A test of whether listening a little longer keeps the last word. Since Dec 3 more recordings end within 0.15 s of
   the last word (about 1 in 4, up from 1 in 15), and the speech model can drop a word with so little pause after it.
   After each paste, Larynx now transcribes the dictation again with 0.3 s more of what the warm microphone heard after

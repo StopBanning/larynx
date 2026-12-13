@@ -33,6 +33,8 @@ public final class History: @unchecked Sendable {
         public var micMs: Int?
         /// Listening kept on after key-up because a word was still being said.
         public var tailMs: Int?
+        /// How far the microphone's audio lagged behind the key coming up (waited for before stopping).
+        public var micBehindMs: Int?
         /// Key-up to the start of transcription (the tail, plus writing the spool).
         public var waitMs: Int?
         public var asrMs: Int?

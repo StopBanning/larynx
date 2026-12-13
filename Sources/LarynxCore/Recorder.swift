@@ -40,6 +40,8 @@ public final class Recorder: @unchecked Sendable {
     private var handedOver: [Float]?
     /// True from key-up until that recording is collected (`willStop()`): a press in between starts its own.
     private var stopPending = false
+    /// The host time (mach ticks) the microphone's audio has reached: the end of the last buffer that came in.
+    private var heardUpTo: UInt64 = 0
 
     /// Loudness of the most recent buffer (RMS, 0...1; speech is usually 0.01-0.3). Drives the pill's waveform.
     public var level: Float {
@@ -133,8 +135,8 @@ public final class Recorder: @unchecked Sendable {
         var started: Error?
         let raised = LarynxCatch {
             input.removeTap(onBus: 0)  // a warm engine the system stopped (device change) may still hold the old tap
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
-                self?.append(buffer)
+            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, when in
+                self?.append(buffer, at: when)
             }
             engine.prepare()
             do { try engine.start() } catch { started = error }
@@ -185,10 +187,27 @@ public final class Recorder: @unchecked Sendable {
     /// Stops at key-up, unless the last word is still being spoken: then keeps recording until it goes quiet, for at
     /// most `maxTail` seconds, so the end of a word said as the key comes up isn't cut off. Most dictations end in a
     /// pause and stop at once, so this adds no delay to them. Returns the samples and how long the tail ran.
-    public func stopAfterTail(maxTail: TimeInterval = 0.3) async -> (samples: [Float], tailMs: Int) {
+    /// `keyUp` is the host time the key came up: first the recording waits until the microphone's audio has reached
+    /// `margin` past that moment (at most `maxCatchUpWait`), because audio arrives in buffers some time after it was
+    /// said, and stopping at once dropped the last word (Dec 11-12: 0.3 s more audio changed 65 of 209 dictations,
+    /// most of them by a last word). `behindMs` says how far behind the audio was at key-up, for the log.
+    public func stopAfterTail(keyUp: UInt64? = nil, margin: TimeInterval = 0.1, maxCatchUpWait: TimeInterval = 0.6,
+                              maxTail: TimeInterval = 0.3) async -> (samples: [Float], tailMs: Int, behindMs: Int?) {
         // A new press already set this recording aside and is recording on: hand it over without stopping.
-        if let taken: [Float] = lock.withLock({ defer { handedOver = nil }; return handedOver }) { return (taken, 0) }
-        guard isRecording, maxTail > 0, Recorder.speechAtEnd(snapshot()) else { return (stop(), 0) }
+        if let taken: [Float] = lock.withLock({ defer { handedOver = nil }; return handedOver }) { return (taken, 0, nil) }
+        var behindMs: Int?
+        if let keyUp, isRecording, lock.withLock({ heardUpTo }) > 0 {
+            let heard = lock.withLock { heardUpTo }
+            behindMs = heard >= keyUp ? 0 : Int(AVAudioTime.seconds(forHostTime: keyUp - heard) * 1000)
+            let target = keyUp + AVAudioTime.hostTime(forSeconds: margin)
+            let started = Date()
+            while lock.withLock({ heardUpTo }) < target, Date().timeIntervalSince(started) < maxCatchUpWait {
+                try? await Task.sleep(nanoseconds: 10_000_000)
+                if !isRecording || lock.withLock({ handedOver != nil }) { break }
+            }
+            if let taken: [Float] = lock.withLock({ defer { handedOver = nil }; return handedOver }) { return (taken, 0, behindMs) }
+        }
+        guard isRecording, maxTail > 0, Recorder.speechAtEnd(snapshot()) else { return (stop(), 0, behindMs) }
         lock.withLock { tailing = true }
         let started = Date()
         while Date().timeIntervalSince(started) < maxTail {
@@ -202,8 +221,8 @@ public final class Recorder: @unchecked Sendable {
             defer { handedOver = nil; tailing = false }
             return handedOver
         }
-        if let taken { return (taken, ms) }
-        return (stop(), ms)
+        if let taken { return (taken, ms, behindMs) }
+        return (stop(), ms, behindMs)
     }
 
     /// The audio from just after a recording stopped, while the microphone stays warm: `seconds` of it, or nil when the
@@ -238,6 +257,7 @@ public final class Recorder: @unchecked Sendable {
     /// Tests only: recording without a microphone, and samples arriving as if from one.
     func beginForTest() { lock.withLock { isRecording = true } }
     func appendForTest(_ more: [Float]) { lock.withLock { samples.append(contentsOf: more) } }
+    func heardForTest(upTo host: UInt64) { lock.withLock { heardUpTo = host } }
 
     /// Everything recorded so far, without stopping (for the live preview).
     public func snapshot() -> [Float] {
@@ -258,7 +278,11 @@ public final class Recorder: @unchecked Sendable {
         return Double(samples.count) / Recorder.sampleRate
     }
 
-    private func append(_ buffer: AVAudioPCMBuffer) {
+    private func append(_ buffer: AVAudioPCMBuffer, at when: AVAudioTime? = nil) {
+        if let when, when.isHostTimeValid, buffer.format.sampleRate > 0 {
+            let end = when.hostTime + AVAudioTime.hostTime(forSeconds: Double(buffer.frameLength) / buffer.format.sampleRate)
+            lock.withLock { heardUpTo = end }
+        }
         guard let converter else { return }
         let ratio = target.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64
