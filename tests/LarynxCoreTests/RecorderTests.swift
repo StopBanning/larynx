@@ -1,4 +1,5 @@
 import Foundation
+import AVFoundation
 import Testing
 @testable import LarynxCore
 
@@ -60,4 +61,33 @@ private func clip(speech: Double, pause: Double) -> [Float] {
     #expect(AudioDevices.pick(chosen: nil, systemDefault: 73, hasInput: hasInput) == nil)
     #expect(AudioDevices.pick(chosen: nil, systemDefault: 0, hasInput: hasInput) == nil)
     #expect(AudioDevices.pick(chosen: nil, systemDefault: nil, hasInput: hasInput) == nil)
+}
+
+@Test func keyUpWaitsForTheLastWordStillInTheMicrophonesBuffers() async throws {
+    let r = Recorder()
+    r.beginForTest(); r.appendForTest([Float](repeating: 0, count: 16_000))
+    let keyUp = mach_absolute_time()
+    r.heardForTest(upTo: keyUp - AVAudioTime.hostTime(forSeconds: 0.2))  // the audio is 200 ms behind
+    let lastWord = [Float](repeating: 0.001, count: 4_800)
+    Task {
+        try? await Task.sleep(nanoseconds: 80_000_000)
+        r.appendForTest(lastWord)
+        r.heardForTest(upTo: keyUp + AVAudioTime.hostTime(forSeconds: 0.15))
+    }
+    let started = Date()
+    let got = await r.stopAfterTail(keyUp: keyUp, maxCatchUpWait: 1.0)
+    #expect(got.samples.count == 16_000 + 4_800)  // the last word made it in
+    #expect((190...210).contains(got.behindMs ?? 0))
+    #expect(Date().timeIntervalSince(started) < 0.9)  // and it didn't wait the whole second (slow CI machines included)
+}
+
+@Test func keyUpWaitsAtMostALittleWhenTheMicrophoneStops() async {
+    let r = Recorder()
+    r.beginForTest(); r.appendForTest([Float](repeating: 0, count: 16_000))
+    let keyUp = mach_absolute_time()
+    r.heardForTest(upTo: keyUp - AVAudioTime.hostTime(forSeconds: 0.5))  // and nothing more ever comes
+    let started = Date()
+    let got = await r.stopAfterTail(keyUp: keyUp, maxCatchUpWait: 0.1)
+    #expect(got.samples.count == 16_000)
+    #expect(Date().timeIntervalSince(started) < 0.8)  // well short of forever, slow CI machines included
 }
