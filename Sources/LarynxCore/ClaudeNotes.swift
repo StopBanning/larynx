@@ -112,7 +112,8 @@ public enum ClaudeNotes {
             switch status {
             case 401, 403: throw Failure.badKey
             case 400 where message.lowercased().contains("credit balance"): throw Failure.noCredit
-            case 408, 409, 429, 500...599 where attempt < 3:
+            // One `where` per pattern: in Swift it binds only to the pattern it follows.
+            case 408 where attempt < 3, 409 where attempt < 3, 429 where attempt < 3, 500...599 where attempt < 3:
                 let wait = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "retry-after").flatMap(Double.init) ?? Double(attempt * attempt) * 2
                 await pause(min(wait, 30)); continue
             default: throw Failure.api(status, message)
