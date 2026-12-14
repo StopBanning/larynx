@@ -97,8 +97,8 @@ Settings; it never runs in AI chats, terminals or editors.
 Your audio and text stay on your Mac. There's no server, no account and no telemetry. A test runs speech to text
 with every network connection blocked, and it passes.
 
-The one exception is meeting notes, which are optional. If you set up Claude or Gemini to write them, the
-meeting's transcript text goes to that service. The audio never does. Details are in [docs/PRIVACY.md](docs/PRIVACY.md).
+The one exception is meeting notes, which are optional. They are written on your Mac unless you pick Claude in
+Settings → Meetings (or set up Gemini on Windows); then the meeting's transcript text goes to that service. The audio never does. Details are in [docs/PRIVACY.md](docs/PRIVACY.md).
 
 Nothing dictated into a password field or a password manager is ever stored.
 

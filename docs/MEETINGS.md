@@ -44,7 +44,12 @@ The key is saved in the Keychain from Settings → Meetings; without one, `auto`
 the request fails (no internet, no credit), the transcript is saved and the meeting shows "Write the summary now".
 The Windows app uses the same request and schema, so both write the same notes.
 
-**Claude Code first, on the person's own Claude plan.** A Claude subscription can't be used by
+**Changed (Dec 14): the Mac's own model by default; Claude only when picked.** "Nothing you say leaves this Mac" is the
+app's promise, and `auto` broke it for anyone with Claude Code installed: their transcripts went to Anthropic without a
+choice. Now `meetingSummary` defaults to `on-device`; Settings → Meetings → Notes written by picks Claude, and saving a
+Claude key picks it too. A setting already saved as `auto` keeps working as before.
+
+**Claude Code first, on the person's own Claude plan** (once Claude is picked). A Claude subscription can't be used by
 an app through the API, but Claude Code, signed in to the plan, can be run headless. When it is installed, Larynx runs
 `claude -p` with the same instructions and schema (`ClaudeCode` in `ClaudeNotes.swift`, `claude_code_notes` in
 `windows/src/meeting.rs`): `--json-schema` for the shape, `--model opus`, `--tools ""` (no tools at all),
