@@ -182,6 +182,35 @@ private let tone: [Float] = (0..<16_000).map { sinf(Float($0) * 0.05) * 0.2 }
     for type in Inserter.transientTypes { #expect(board.types?.contains(type) == true) }
 }
 
+/// A dictation into a password field that could not be pasted: concealed and transient for clipboard managers, and
+/// gone from the clipboard after a while unless something else was copied since.
+@Test func aPrivateCopyIsConcealedAndClearedLater() {
+    let board = NSPasteboard(name: NSPasteboard.Name("larynx-test-\(UUID())"))
+    defer { board.releaseGlobally() }
+    let written = Inserter.copyOnly("blue lantern forty", concealed: true, to: board)
+    #expect(board.string(forType: .string) == "blue lantern forty")
+    for type in Inserter.concealedTypes { #expect(board.types?.contains(type) == true, "\(type.rawValue)") }
+    Inserter.clearIfUnchanged(board, since: written)
+    #expect(board.string(forType: .string) == nil)
+}
+
+@Test func theClearLeavesWhateverWasCopiedSince() {
+    let board = NSPasteboard(name: NSPasteboard.Name("larynx-test-\(UUID())"))
+    defer { board.releaseGlobally() }
+    let written = Inserter.copyOnly("blue lantern forty", concealed: true, to: board)
+    board.clearContents(); board.setString("the shopping list", forType: .string)
+    Inserter.clearIfUnchanged(board, since: written)
+    #expect(board.string(forType: .string) == "the shopping list")
+}
+
+@Test func anOrdinaryCopyStaysPlain() {
+    let board = NSPasteboard(name: NSPasteboard.Name("larynx-test-\(UUID())"))
+    defer { board.releaseGlobally() }
+    Inserter.copyOnly("Ship it on Friday.", to: board)
+    #expect(board.string(forType: .string) == "Ship it on Friday.")
+    for type in Inserter.concealedTypes { #expect(board.types?.contains(type) != true) }
+}
+
 @Test func undoneDictationsAreFlaggedOnce() throws {
     let f = try HistoryFixture()
     let pending = f.history.begin(samples: tone, app: "com.example.app", mode: .ai, privateField: false)

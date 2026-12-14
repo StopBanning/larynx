@@ -268,7 +268,7 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
                 let terms = Set(vocabularyCache.terms)
                 let deliverStart = Date()
                 Inserter.lastPasteSent = nil
-                let delivery = await Inserter.deliver(text, to: app, keepsCapital: { terms.contains($0) })
+                let delivery = await Inserter.deliver(text, to: app, privateField: session.privateField, keepsCapital: { terms.contains($0) })
                 session.timing.deliverMs = ms(since: deliverStart)
                 if let sent = Inserter.lastPasteSent { session.timing.keyUpToPasteMs = Int(sent.timeIntervalSince(keyUp) * 1000) }
                 session.timing.reason = delivery.reason
@@ -285,7 +285,9 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
                 if session.shouldPresent, Inserter.isTrusted, !(delivery.reason ?? "").contains("-25211") {
                     if copiedWhy != nil {
                         NSSound(named: "Funk")?.play(); setStatus("Copied, press ⌘V")
-                        Pill.shared.message("Copied: press ⌘V to paste", symbol: "doc.on.clipboard", tint: .systemOrange, seconds: 2.5)
+                        let wait = Int(Inserter.concealedSeconds)
+                        Pill.shared.message(session.privateField || Inserter.secureInputActive ? "Copied for \(wait) s: press ⌘V to paste" : "Copied: press ⌘V to paste",
+                                            symbol: "doc.on.clipboard", tint: .systemOrange, seconds: 2.5)
                     } else {
                         Pill.shared.hide()
                         setStatus(delivery.isInserted ? "Ready" : "Ready (also on the clipboard)")
