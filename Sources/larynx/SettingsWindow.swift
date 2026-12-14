@@ -302,7 +302,11 @@ private struct WordsPane: View {
     @Published var draft = ""
     @Published var note = ""
     func save() {
-        if ClaudeKey.save(draft) { hasKey = true; draft = ""; note = "Saved. Notes for your next meeting will be written by Claude." }
+        // Saving a key is choosing Claude for the notes.
+        if ClaudeKey.save(draft) {
+            hasKey = true; draft = ""; try? LarynxCore.Settings.shared.set("claude", for: .meetingSummary)
+            note = "Saved. Notes for your next meeting will be written by Claude."
+        }
         else { note = "The key couldn't be saved in the Keychain." }
     }
     func remove() { _ = ClaudeKey.remove(); hasKey = ClaudeKey.isSet; note = "" }
@@ -312,15 +316,18 @@ private struct MeetingsSection: View {
     @StateObject private var model = ClaudeKeyModel()
     var body: some View {
         Section("Meetings") {
+            // Notes stay on this Mac unless the person picks Claude here (or saves a Claude key).
+            Picker("Notes written by", selection: setting(.meetingSummary)) {
+                Text("This Mac: nothing leaves it").tag("on-device")
+                Text("Claude").tag("claude")
+                if LarynxCore.Settings.shared.string(.meetingSummary) == "auto" { Text("Claude when available").tag("auto") }
+            }
             if model.hasClaudeCode {
-                LabeledContent("Notes") { Text("Written by Claude after every meeting").foregroundStyle(.secondary) }
-                Text("Through Claude Code, on your Claude plan: no key and nothing extra to pay.")
+                Text("Claude writes them through Claude Code, on your Claude plan: no key and nothing extra to pay.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if model.hasKey {
-                if !model.hasClaudeCode {
-                    LabeledContent("Notes") { Text("Written by Claude after every meeting").foregroundStyle(.secondary) }
-                } else {
+                if model.hasClaudeCode {
                     Text("Your Claude key is the backup if Claude Code can't write them.").font(.caption).foregroundStyle(.secondary)
                 }
                 Button("Remove the Claude key", action: model.remove)

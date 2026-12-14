@@ -41,7 +41,7 @@ public final class Settings: @unchecked Sendable {
             case .professionalKey: return "none"
             case .professionalSwearing: return "remove"
             case .stutterCleanup: return "normal"
-            case .meetingSummary: return "auto"
+            case .meetingSummary: return "on-device"  // Claude only when picked in Settings → Meetings
             case .meetingClaude: return "opus"
             case .meetingEmail: return ""
             case .meetingMode: return "off"

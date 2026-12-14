@@ -70,3 +70,10 @@ private final class SettingsFixture {
         #expect(doc.contains("| `\(key.rawValue)` | `\(value)` |"), "undocumented key/default: \(key.rawValue)")
     }
 }
+
+/// Meeting notes stay on the Mac unless the person picks Claude in Settings → Meetings, even with Claude Code installed.
+@Test func meetingNotesStayOnTheMacByDefault() throws {
+    let f = try SettingsFixture()
+    #expect(f.settings.string(.meetingSummary) == "on-device")
+    #expect(MeetingSummarizer.Model.chosen(f.settings.string(.meetingSummary), claudeAvailable: true) == .onDevice)
+}

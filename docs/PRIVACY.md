@@ -15,8 +15,9 @@ the microphone and paste need macOS permissions a script cannot grant, and the o
 
 Meeting mode is the exception, and only for the summary. The recording and the transcript are made on your computer
 and the audio never leaves it. To write the notes (summary, decisions, to-dos), the **transcript text** is sent to the
-AI you set up: Claude (through Claude Code on your own plan, or your Anthropic key) or, on Windows, Gemini with your
-own key. With none set up, nothing is sent: on a Mac the notes come from Apple's on-device model, and the meeting page
+AI you pick: Claude (through Claude Code on your own plan, or your Anthropic key) or, on Windows, Gemini with your
+own key. On a Mac that is Settings → Meetings → Notes written by, and it is "This Mac" until you change it, even with
+Claude Code installed (saving a Claude key picks Claude). With none picked, nothing is sent: on a Mac the notes come from Apple's on-device model, and the meeting page
 also offers a button that copies the transcript for you to paste into an AI yourself. Dictation never sends anything.
 
 ## What is stored, and where

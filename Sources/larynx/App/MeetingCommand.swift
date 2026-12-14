@@ -4,6 +4,7 @@ import LarynxText
 
 /// `larynx meeting --you mic.wav [--them call.wav] [--summary auto|claude|on-device|private-cloud|all|none] [--json] [--save]`
 ///
+/// --summary defaults to the meetingSummary setting (on-device unless Claude was picked in Settings).
 /// Meeting mode from files (docs/MEETINGS.md): the same transcript and notes the app makes from a live meeting, so
 /// tests and benchmarks need no microphone, no call and no permission prompt. Prints Markdown, or JSON with --json.
 func runMeeting() async {
@@ -29,7 +30,7 @@ func runMeeting() async {
                 exit(0)
             }
             meeting.segments = MeetingEcho.remove(meeting.segments)
-            let model = MeetingSummarizer.Model.chosen(option("--summary") ?? "auto")
+            let model = MeetingSummarizer.Model.chosen(option("--summary") ?? Settings.shared.string(.meetingSummary))
             let notes = try await MeetingSummarizer.summarize(meeting, model: model)
             let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
             print(String(decoding: try encoder.encode(notes), as: UTF8.self))
@@ -75,7 +76,7 @@ func runMeeting() async {
         let duration = Double(longest) / Recorder.sampleRate
         var meeting = Meeting(id: MeetingStore.newID(started), started: started, duration: duration, segments: segments)
 
-        let which = option("--summary") ?? "auto"
+        let which = option("--summary") ?? Settings.shared.string(.meetingSummary)
         let models: [MeetingSummarizer.Model] = which == "both" || which == "all" ? MeetingSummarizer.Model.allCases
             : which == "none" ? [] : [MeetingSummarizer.Model.chosen(which)]
         var allNotes: [MeetingNotes] = []
