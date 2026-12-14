@@ -74,11 +74,14 @@ private func clip(speech: Double, pause: Double) -> [Float] {
         r.appendForTest(lastWord)
         r.heardForTest(upTo: keyUp + AVAudioTime.hostTime(forSeconds: 0.15))
     }
+    // The waits here run on Swift's shared task threads, which other test suites keep busy on a small CI machine: a
+    // 10 ms sleep has taken over a second there. So the limit is long, and what's checked is that it returns when the
+    // word arrives, well before the limit, not how fast the machine is.
     let started = Date()
-    let got = await r.stopAfterTail(keyUp: keyUp, maxCatchUpWait: 1.0)
+    let got = await r.stopAfterTail(keyUp: keyUp, maxCatchUpWait: 5.0)
     #expect(got.samples.count == 16_000 + 4_800)  // the last word made it in
     #expect((190...210).contains(got.behindMs ?? 0))
-    #expect(Date().timeIntervalSince(started) < 0.9)  // and it didn't wait the whole second (slow CI machines included)
+    #expect(Date().timeIntervalSince(started) < 4.0)  // and it didn't sit out the whole wait
 }
 
 @Test func keyUpWaitsAtMostALittleWhenTheMicrophoneStops() async {
@@ -89,5 +92,5 @@ private func clip(speech: Double, pause: Double) -> [Float] {
     let started = Date()
     let got = await r.stopAfterTail(keyUp: keyUp, maxCatchUpWait: 0.1)
     #expect(got.samples.count == 16_000)
-    #expect(Date().timeIntervalSince(started) < 0.8)  // well short of forever, slow CI machines included
+    #expect(Date().timeIntervalSince(started) < 4.0)  // it gives up instead of waiting forever (a busy CI machine took 1.7 s)
 }
