@@ -25,7 +25,7 @@ let usage = """
     larynx: local, offline dictation for macOS (speech models on the Neural Engine)
 
     larynx transcribe <audio file> [--clean]   print the transcript of a file
-    larynx meeting --you mic.wav [--them call.wav] [--summary on-device|private-cloud|both|none] [--json] [--save]
+    larynx meeting --you mic.wav [--them call.wav] [--summary auto|claude|on-device|private-cloud|all|both|none] [--json] [--save]
                                                meeting notes from recordings (docs/MEETINGS.md)
     larynx listen [--key fn|rightOption|rightCommand|rightControl] [--clean]
                                               hold the key, speak, release: text pastes where your cursor is

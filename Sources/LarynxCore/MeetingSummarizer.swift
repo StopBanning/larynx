@@ -16,11 +16,16 @@ public enum MeetingSummarizer {
         case claude
 
         /// The model the `meetingSummary` setting names. `auto`: Claude when Claude Code or a Claude key is there, else
-        /// the Mac's own.
-        public static func chosen(_ setting: String) -> Model {
+        /// the Mac's own. Anything else unknown: the Mac's own.
+        public static func chosen(_ setting: String, claudeAvailable: Bool = MeetingSummarizer.isAvailable(.claude)) -> Model {
             if let model = Model(rawValue: setting) { return model }
-            return MeetingSummarizer.isAvailable(.claude) ? .claude : .onDevice
+            // Only "auto" may pick Claude: a typo ("off", "local") must never send the transcript anywhere.
+            return setting == "auto" && claudeAvailable ? .claude : .onDevice
         }
+
+        /// The values the `meetingSummary` setting and `larynx meeting --summary` take.
+        public static let choices = ["auto"] + allCases.map(\.rawValue)
+        public static func isChoice(_ value: String) -> Bool { choices.contains(value) }
     }
 
     public enum Failure: Error, CustomStringConvertible {

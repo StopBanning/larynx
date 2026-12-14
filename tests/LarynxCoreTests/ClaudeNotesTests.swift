@@ -110,6 +110,15 @@ private let good = #"{"title":"Renovation schedule","summary":["Priya's tile is 
         #expect(MeetingSummarizer.Model.chosen("on-device") == .onDevice)
         #expect(MeetingSummarizer.Model.chosen("claude") == .claude)
     }
+
+    /// A typo or an unknown name ("off", "local") keeps the transcript on the Mac, even with Claude available.
+    @Test func anUnknownChoiceNeverSendsTheTranscript() {
+        for typo in ["off", "local", "Claude ", "on device", ""] {
+            #expect(MeetingSummarizer.Model.chosen(typo, claudeAvailable: true) == .onDevice, "\(typo)")
+        }
+        #expect(MeetingSummarizer.Model.isChoice("off") == false)
+        #expect(MeetingSummarizer.Model.isChoice("auto") && MeetingSummarizer.Model.isChoice("on-device"))
+    }
 }
 
 /// A stand-in for Claude Code: a shell script that saves its arguments, environment and stdin, then prints `reply`.
