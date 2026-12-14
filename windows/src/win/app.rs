@@ -685,6 +685,7 @@ fn start_finisher(engine: Arc<Mutex<Engine>>, cleanup: Option<Cleanup>, out: Sen
 
 /// Loads the model on the chosen provider. "auto" tries DirectML and the CPU on a few seconds of sound and keeps
 /// the faster, remembering the choice in provider.txt.
+/// A remembered choice that no longer loads goes back to "auto".
 fn load_engine(args: &Args, notes: &mut Vec<serde_json::Value>) -> Result<Engine, String> {
     let dir = model_dir(args);
     let threads = args.flag("threads").and_then(|t| t.parse().ok()).unwrap_or_else(default_threads);
@@ -704,10 +705,18 @@ fn load_engine(args: &Args, notes: &mut Vec<serde_json::Value>) -> Result<Engine
     };
     if let Some(p) = Provider::parse(wanted.trim()) {
         let t = Instant::now();
-        let m = Parakeet::load(&dir, p, !args.has("fp32"), threads)?;
-        let (e, ms) = time(m);
-        notes.push(serde_json::json!({"event": "provider", "provider": p.name(), "load_ms": t.elapsed().as_secs_f64() * 1000.0, "probe_4s_ms": ms}));
-        return Ok(e);
+        match Parakeet::load(&dir, p, !args.has("fp32"), threads) {
+            Ok(m) => {
+                let (e, ms) = time(m);
+                notes.push(serde_json::json!({"event": "provider", "provider": p.name(), "load_ms": t.elapsed().as_secs_f64() * 1000.0, "probe_4s_ms": ms}));
+                return Ok(e);
+            }
+            // --provider asked for this one: say why it failed.
+            Err(e) if args.flag("provider").is_some() => return Err(e),
+            // Remembered in provider.txt, and it no longer loads (a graphics driver update, an eGPU unplugged): try
+            // them all again, as on the first start, and remember the one that works.
+            Err(e) => notes.push(serde_json::json!({"event": "provider", "provider": p.name(), "error": e, "then": "auto"})),
+        }
     }
     let mut best: Option<(Engine, f64)> = None;
     for p in [Provider::DirectML, Provider::Cpu] {
