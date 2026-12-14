@@ -141,6 +141,27 @@ pub fn copy_only(text: &str) {
     set_clipboard(text, false);
 }
 
+/// How long words meant for a password field stay on the clipboard.
+pub const CONCEALED_SECS: u64 = 30;
+
+/// Words meant for a password field: left out of clipboard history and cloud clipboard, and taken off the clipboard
+/// after CONCEALED_SECS unless something else was copied since.
+pub fn copy_concealed(text: &str) {
+    if !set_clipboard(text, true) {
+        return;
+    }
+    let ours = unsafe { GetClipboardSequenceNumber() };
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(CONCEALED_SECS));
+        if unsafe { GetClipboardSequenceNumber() } == ours && open_clipboard() {
+            unsafe {
+                let _ = EmptyClipboard();
+                let _ = CloseClipboard();
+            }
+        }
+    });
+}
+
 fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
     let scan = unsafe { MapVirtualKeyW(vk.0 as u32, MAPVK_VK_TO_VSC) } as u16;
     INPUT {
@@ -294,9 +315,10 @@ pub fn deliver(text: &str, target: Option<Target>, uia: &Option<Uia>) -> Report 
     let hwnd = focus::current().map(|t| t.focus).unwrap_or_default();
     let field = uia.as_ref().map(|u| u.focused());
     if field.as_ref().is_some_and(|f| f.password) {
-        // Never type dictation into a password box; leave it on the clipboard instead, as the Mac does.
-        copy_only(text);
-        return report(Delivery::Copied("a password field has focus".into()), None, None);
+        // Never type dictation into a password box; leave it on the clipboard for a short while instead, kept out of
+        // clipboard history and cloud clipboard, as the Mac does.
+        copy_concealed(text);
+        return report(Delivery::Copied(format!("a password field has focus; cleared in {CONCEALED_SECS} s")), None, None);
     }
     if field.as_ref().is_some_and(|f| f.editable == Some(false)) {
         copy_only(text);

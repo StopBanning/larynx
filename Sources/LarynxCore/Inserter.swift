@@ -69,7 +69,8 @@ public enum Inserter {
     }
 
     /// The clipboard for a paste: marked transient and auto-generated (the nspasteboard.org convention), so clipboard
-    /// managers don't record every dictation. The "copied, press ⌘V" fallback is written normally instead.
+    /// managers don't record every dictation. The "copied, press ⌘V" fallback is written normally instead, except for a
+    /// password field (copyOnly's `concealed`).
     /// When the last ⌘V was sent, for the key-up-to-paste time in each dictation's record.
     nonisolated(unsafe) public static var lastPasteSent: Date?
     /// How long each part of the last delivery took before the ⌘V went out, in ms (for the log when a paste is slow).
@@ -87,10 +88,31 @@ public enum Inserter {
     }
 
     /// Puts text on the clipboard and leaves it there, for when pasting is impossible. The transcript is never lost.
-    public static func copyOnly(_ text: String) {
-        let board = NSPasteboard.general
+    /// `concealed`: words meant for a password field. They are marked concealed and transient (clipboard managers
+    /// leave them out) and taken off the clipboard after `concealedSeconds`, unless something else was copied since.
+    @discardableResult
+    public static func copyOnly(_ text: String, concealed: Bool = false, to board: NSPasteboard = .general) -> Int {
         board.clearContents()
-        board.setString(text, forType: .string)
+        guard concealed else {
+            board.setString(text, forType: .string)
+            return board.changeCount
+        }
+        let item = NSPasteboardItem()
+        item.setString(text, forType: .string)
+        for type in concealedTypes { item.setData(Data(), forType: type) }
+        board.writeObjects([item])
+        let written = board.changeCount
+        nonisolated(unsafe) let later = board
+        DispatchQueue.main.asyncAfter(deadline: .now() + concealedSeconds) { clearIfUnchanged(later, since: written) }
+        return written
+    }
+
+    public static let concealedSeconds: TimeInterval = 30
+    public static let concealedTypes = [NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")] + transientTypes
+
+    /// Empties the clipboard if nothing was copied after the write that returned `changeCount`.
+    public static func clearIfUnchanged(_ board: NSPasteboard, since changeCount: Int) {
+        if board.changeCount == changeCount { board.clearContents() }
     }
 
     public enum Delivery: Sendable, Equatable {
@@ -127,23 +149,23 @@ public enum Inserter {
     /// first if they switched away. Anything that stops the paste falls back to leaving the text on the clipboard.
     /// `LARYNX_FORCE_COPY=1` forces the fallback, for testing.
     @MainActor
-    public static func deliver(_ text: String, to target: NSRunningApplication? = nil,
+    public static func deliver(_ text: String, to target: NSRunningApplication? = nil, privateField: Bool = false,
                                keepsCapital: ((String) -> Bool)? = nil) async -> Delivery {
         var text = text
         lastSteps = []
         if ProcessInfo.processInfo.environment["LARYNX_FORCE_COPY"] == "1" {
-            copyOnly(text); return .copied("LARYNX_FORCE_COPY is set")
+            copyOnly(text, concealed: privateField || secureInputActive); return .copied("LARYNX_FORCE_COPY is set")
         }
         var start = Date()
         if let target, NSWorkspace.shared.frontmostApplication?.processIdentifier != target.processIdentifier {
             defer { step("front", since: start) }
-            guard !target.isTerminated else { copyOnly(text); return .copied("the app you started in has quit") }
+            guard !target.isTerminated else { copyOnly(text, concealed: privateField || secureInputActive); return .copied("the app you started in has quit") }
             target.activate()
             for _ in 0..<6 where NSWorkspace.shared.frontmostApplication?.processIdentifier != target.processIdentifier {
                 try? await Task.sleep(nanoseconds: 50_000_000)
             }
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == target.processIdentifier else {
-                copyOnly(text); return .copied("could not bring \(target.localizedName ?? "the app") back to the front")
+                copyOnly(text, concealed: privateField || secureInputActive); return .copied("could not bring \(target.localizedName ?? "the app") back to the front")
             }
             try? await Task.sleep(nanoseconds: 80_000_000)  // let its window take key focus
         }
@@ -152,7 +174,7 @@ public enum Inserter {
         step("focus", since: start)
         guard focus.editable != false else {
             // Nothing to type into: pressing ⌘V would lose the words, so leave them on the clipboard.
-            copyOnly(text); return .copied("no text field has focus (\(focus.role))")
+            copyOnly(text, concealed: privateField || secureInputActive); return .copied("no text field has focus (\(focus.role))")
         }
         // Where the field's text can be read, note it now so we can tell whether the paste arrived.
         start = Date()
@@ -168,7 +190,7 @@ public enum Inserter {
             // When macOS can't say whether a text field has focus, paste anyway but keep the words on the clipboard.
             try paste(text, restore: focus.editable == true)
         }
-        catch { copyOnly(text); return .copied("\(error)") }
+        catch { copyOnly(text, concealed: privateField || secureInputActive); return .copied("\(error)") }
         guard focus.editable == true else { return .pastedAndCopied(Self.reasonCode(forRole: focus.role)) }
         guard let element, let before, Settings.shared.string(.verifyPaste) != "off" else { return .inserted }
         // Only a field that is readable, still the same field, and still exactly the same text after 0.6 s counts as
@@ -179,13 +201,13 @@ public enum Inserter {
         case .changed: return .inserted
         // Can't tell (the app replaced the field, or it can't be read): never paste again, but leave the words on
         // the clipboard too, so a paste that missed is one ⌘V away instead of gone.
-        case .unknown(let why): copyOnly(text); return .pastedAndCopied("paste " + why)
+        case .unknown(let why): copyOnly(text, concealed: privateField || secureInputActive); return .pastedAndCopied("paste " + why)
         case .unchanged: break
         }
         if AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success {
             switch await outcome(element, in: app, from: before, text: text, within: 0.3) {
             case .changed: checkLater(element, text: text, after: "accessibility"); return .insertedBy("accessibility")
-            case .unknown(let why): copyOnly(text); return .pastedAndCopied("insert " + why)
+            case .unknown(let why): copyOnly(text, concealed: privateField || secureInputActive); return .pastedAndCopied("insert " + why)
             case .unchanged: break
             }
         }
@@ -194,7 +216,7 @@ public enum Inserter {
             // for the next dictation, the words arrived as ⌘-shortcuts (Claude's sidebar closed, a folder opened).
             // Type only once every modifier is let go; otherwise leave the words on the clipboard.
             guard await modifiersReleased(within: 1.0) else {
-                copyOnly(text); return .copied("a key was held down, so the words were not typed")
+                copyOnly(text, concealed: privateField || secureInputActive); return .copied("a key was held down, so the words were not typed")
             }
             typeUnicode(text)
             if case .changed = await outcome(element, in: app, from: before, text: text, within: 0.5) {
@@ -202,7 +224,7 @@ public enum Inserter {
             }
         }
         checkLater(element, text: text, after: "giving up")
-        copyOnly(text)
+        copyOnly(text, concealed: privateField || secureInputActive)
         return .copied("the paste didn't arrive in the field")
     }
 
