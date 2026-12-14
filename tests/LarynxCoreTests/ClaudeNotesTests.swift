@@ -79,6 +79,14 @@ private let good = #"{"title":"Renovation schedule","summary":["Priya's tile is 
         #expect(notes.title == "Renovation schedule")
     }
 
+    /// 408, 409 and 429 are retried like 5xx, three tries in all; a rate limit that never lifts must not hang the notes.
+    @Test(arguments: [408, 409, 429, 503]) func busyGivesUpAfterThreeTries(status: Int) async throws {
+        let busy = (status, #"{"type":"error","error":{"type":"rate_limit_error","message":"busy"}}"#)
+        let session = StubAPI.session(Array(repeating: busy, count: 10))
+        await #expect(throws: ClaudeNotes.Failure.self) { try await ClaudeNotes.write(meeting, key: "k", session: session, pause: { _ in }) }
+        #expect(StubAPI.requests.count == 3)
+    }
+
     @Test func plainReasonsForTheUsualFailures() async throws {
         await #expect(throws: ClaudeNotes.Failure.noKey) { try await ClaudeNotes.write(meeting, key: nil, session: StubAPI.session([])) }
         await #expect(throws: ClaudeNotes.Failure.badKey) {
