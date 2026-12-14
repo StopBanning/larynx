@@ -215,6 +215,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
             tray::ID_MEETING_RETRY => with_app(|a| a.retry_notes()),
             tray::ID_CLAUDE_KEY => meet::ask_for_key(meet::KeyFor::Claude),
             tray::ID_GEMINI_KEY => meet::ask_for_key(meet::KeyFor::Gemini),
+            tray::ID_CLAUDE_CODE => {
+                // The tick is read from the file each time the menu opens, so a failed write simply shows unticked.
+                let choice = crate::meeting::claude_code_choice_file();
+                let _ = crate::meeting::set_picked(&choice, !crate::meeting::picked(&choice));
+            }
             tray::ID_STARTUP => {
                 // The menu's tick is read from the registry each time it opens, so a failed write simply shows unticked.
                 let _ = super::startup::set(!super::startup::is_on());
@@ -425,7 +430,7 @@ impl App {
         let (tx, hwnd_raw) = (self.meeting_tx.clone(), self.hwnd.0 as isize);
         std::thread::spawn(move || {
             // Claude Code on the person's plan first, the key as the backup: the same order as after Stop.
-            let outcome = match crate::meeting::write_notes_any(&m, crate::meeting::claude_code_path().as_deref(), crate::credential::claude_key().as_deref(), crate::credential::gemini_key().as_deref(), &crate::meeting::curl_post, &crate::meeting::sleep_seconds) {
+            let outcome = match crate::meeting::write_notes_any(&m, crate::meeting::claude_code_for_notes().as_deref(), crate::credential::claude_key().as_deref(), crate::credential::gemini_key().as_deref(), &crate::meeting::curl_post, &crate::meeting::sleep_seconds) {
                 Ok(n) => {
                     m.notes = Some(n);
                     meet::Outcome { page: crate::meeting::save(&m, &crate::meeting_email()).ok(), problem: None }

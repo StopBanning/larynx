@@ -17,6 +17,7 @@ pub const ID_REPORT: usize = 107;
 pub const ID_WELCOME: usize = 108;
 pub const ID_GEMINI_KEY: usize = 109;
 pub const ID_STARTUP: usize = 110;
+pub const ID_CLAUDE_CODE: usize = 111;
 /// The Talk key menu: ID_KEY + the index in hotkey::CHOICES.
 pub const ID_KEY: usize = 120;
 
@@ -152,6 +153,12 @@ impl Tray {
             let _ = AppendMenuW(menu, MF_STRING, ID_MEETINGS, windows::core::w!("Your meetings"));
             if meeting.can_retry && !meeting.busy && !meeting.recording {
                 let _ = AppendMenuW(menu, MF_STRING, ID_MEETING_RETRY, windows::core::w!("Write the summary again"));
+            }
+            // Only when Claude Code is installed; unticked until the person picks it (nothing is sent before that).
+            if crate::meeting::claude_code_path().is_some() {
+                let picked = crate::meeting::picked(&crate::meeting::claude_code_choice_file());
+                let flags = if picked { MF_STRING | MF_CHECKED } else { MF_STRING };
+                let _ = AppendMenuW(menu, flags, ID_CLAUDE_CODE, windows::core::w!("Meeting notes by Claude Code"));
             }
             let _ = AppendMenuW(menu, MF_STRING, ID_CLAUDE_KEY, windows::core::w!("Set Claude key…"));
             let _ = AppendMenuW(menu, MF_STRING, ID_GEMINI_KEY, windows::core::w!("Set Gemini key…"));

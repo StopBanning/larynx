@@ -126,10 +126,11 @@ and unit-tested; `windows/src/win/meeting.rs`, the recording and the window):
   type. **Your meetings** (same menu) lists them all.
 - The notes are the Mac's: the same Claude request, schema and `verify()`, through Windows' own `curl.exe` (the tool
   `larynx setup` already uses), with the key going in on standard input. The key lives in Windows Credential Manager:
-  right-click → **Set Claude key…**. Claude Code (`claude.exe`, signed in to a Claude plan) is used first when it is
-  installed, the same as on the Mac. **Gemini**, for workplaces that allow Gemini or Copilot but not Claude: right-click → **Set Gemini key…** (a free key from aistudio.google.com) and Gemini writes the notes with the
+  right-click → **Set Claude key…**. Claude Code (`claude.exe`, signed in to a Claude plan) is used first once it is
+  picked: right-click → **Meeting notes by Claude Code** (shown only when it is installed; unticked until then, since
+  Dec 14). **Gemini**, for workplaces that allow Gemini or Copilot but not Claude: right-click → **Set Gemini key…** (a free key from aistudio.google.com) and Gemini writes the notes with the
   same instructions, schema and `verify()` (`gemini_notes`, generateContent with `responseJsonSchema`; model
-  `gemini-flash-latest`, or `LARYNX_GEMINI_MODEL`). The order is Claude Code, the Claude key, then Gemini; Gemini also
+  `gemini-flash-latest`, or `LARYNX_GEMINI_MODEL`). The order is Claude Code (if picked), the Claude key, then Gemini; Gemini also
   steps in when Claude fails (a plan's 5-hour limit, say). Copilot has no API for this, so every meeting page has
   **Copy for Copilot or Gemini**: the same instructions and the transcript as one message, with buttons that open
   Copilot and Gemini to paste it into. With no AI set up at all, the page says to use that button. If the notes fail,
