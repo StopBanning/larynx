@@ -608,6 +608,40 @@ fn notes_from(inner: &Value) -> Notes {
     }
 }
 
+/// The file whose presence means the person picked Claude Code for meeting notes (tray → Meeting notes by Claude Code).
+pub fn claude_code_choice_file() -> PathBuf {
+    crate::data_dir().join("notes-by-claude-code.txt")
+}
+
+pub fn picked(choice: &Path) -> bool {
+    choice.is_file()
+}
+
+pub fn set_picked(choice: &Path, on: bool) -> std::io::Result<()> {
+    if on {
+        if let Some(dir) = choice.parent() {
+            std::fs::create_dir_all(dir)?;
+        }
+        std::fs::write(choice, "Meeting notes are written by Claude Code, on your Claude plan.\r\n")
+    } else {
+        match std::fs::remove_file(choice) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Claude Code found on the PC is not a choice to send meetings to Anthropic: it writes the notes only once picked.
+pub fn notes_binary(found: Option<PathBuf>, picked: bool) -> Option<PathBuf> {
+    found.filter(|_| picked)
+}
+
+/// Claude Code for the notes: installed and picked. `LARYNX_CLAUDE_CODE` (tests) counts as picked.
+pub fn claude_code_for_notes() -> Option<PathBuf> {
+    let named = std::env::var_os("LARYNX_CLAUDE_CODE").is_some();
+    notes_binary(claude_code_path(), named || picked(&claude_code_choice_file()))
+}
+
 /// Where Claude Code is (the native install, `claude.exe`), so notes can use the person's own Claude plan with no API
 /// key. `LARYNX_CLAUDE_CODE` names it for tests; with `LARYNX_DATA_DIR` set (tests, CI) the real one is never used.
 pub fn claude_code_path() -> Option<PathBuf> {
@@ -861,7 +895,8 @@ pub fn gemini_notes(
     }
 }
 
-/// Every way to write the notes, in order: Claude Code on the person's plan, then a Claude key, then a Gemini key.
+/// Every way to write the notes, in order: Claude Code on the person's plan (pass it only when picked:
+/// claude_code_for_notes), then a Claude key, then a Gemini key.
 /// If Claude fails and a Gemini key is saved, Gemini writes them (a Claude plan's 5-hour limit, for one).
 pub fn write_notes_any(
     meeting: &Meeting,
@@ -1316,6 +1351,27 @@ pub fn utterances(samples: &[f32], max_seconds: f64) -> Vec<(usize, usize)> {
 
 /// The meeting-mode cases the Mac and Windows apps share (tests/meeting-cases.json). The Mac's tests read the same file
 /// (tests/LarynxCoreTests/MeetingCasesTests.swift), so a rule changed on one side and not the other fails here or there.
+#[cfg(test)]
+mod claude_code_choice {
+    use super::*;
+
+    #[test]
+    fn claude_code_writes_notes_only_once_picked() {
+        let dir = std::env::temp_dir().join(format!("larynx-pick-{}", std::process::id()));
+        let choice = dir.join("notes-by-claude-code.txt");
+        let _ = std::fs::remove_file(&choice);
+        let found = Some(PathBuf::from("C:/Users/someone/.local/bin/claude.exe"));
+        assert_eq!(notes_binary(found.clone(), picked(&choice)), None, "installed but not picked: not used");
+        set_picked(&choice, true).unwrap();
+        assert_eq!(notes_binary(found.clone(), picked(&choice)), found, "picked: used");
+        set_picked(&choice, false).unwrap();
+        assert!(!picked(&choice));
+        set_picked(&choice, false).unwrap(); // un-picking twice is fine
+        assert_eq!(notes_binary(None, true), None, "picked but not installed: nothing to run");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 #[cfg(test)]
 mod shared_cases {
     use super::*;

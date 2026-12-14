@@ -337,7 +337,7 @@ pub fn finish(info: &Started, engine: &Arc<Mutex<Engine>>, email: &str) -> Outco
     } else {
         match meeting::write_notes_any(
             &m,
-            meeting::claude_code_path().as_deref(),
+            meeting::claude_code_for_notes().as_deref(),
             crate::credential::claude_key().as_deref(),
             crate::credential::gemini_key().as_deref(),
             &meeting::curl_post,
