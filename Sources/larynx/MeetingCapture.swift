@@ -18,6 +18,9 @@ final class MeetingCapture: @unchecked Sendable {
     private let lock = NSLock()
     private(set) var levels: [String: Float] = ["You": 0, "On the call": 0]
     private(set) var callAudioError: String?
+    /// Set once when the spool can't be written (a full disk): the meeting is still transcribed from memory, but a
+    /// crash before Stop would lose it.
+    private(set) var spoolError: String?
     /// Muted: the microphone side is written as silence, not skipped, so the two tracks stay the same length and the
     /// transcript's times stay lined up with the call.
     private var micMuted = false
@@ -95,7 +98,14 @@ final class MeetingCapture: @unchecked Sendable {
         levels[side] = peak
         let handle = spool[side]
         lock.unlock()
-        samples.withUnsafeBufferPointer { try? handle?.write(contentsOf: Data(buffer: $0)) }
+        do { try samples.withUnsafeBufferPointer { try handle?.write(contentsOf: Data(buffer: $0)) } }
+        catch {
+            lock.lock()
+            let first = spoolError == nil
+            if first { spoolError = error.localizedDescription }
+            lock.unlock()
+            if first { log("meeting: can't write the \(side) spool: \(error.localizedDescription)") }
+        }
         sink(samples, side)
     }
 
