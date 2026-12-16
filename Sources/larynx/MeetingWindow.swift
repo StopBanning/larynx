@@ -13,6 +13,7 @@ final class MeetingController: ObservableObject {
     @Published var phase: Phase = .idle
     @Published var levels: (you: Float, call: Float) = (0, 0)
     @Published var callNote: String?
+    private var feed: MeetingFeed?
     @Published var micMuted = false
 
     private var capture: MeetingCapture?
@@ -58,7 +59,10 @@ final class MeetingController: ObservableObject {
         let session = MeetingSession { samples in try await transcriber.transcribe(samples) }
         self.session = session
         do {
-            let capture = try MeetingCapture(id: id) { samples, side in Task { await session.append(samples, side: side) } }
+            // One ordered feed: a Task per buffer could reach the session out of order under load.
+            let feed = MeetingFeed(session)
+            self.feed = feed
+            let capture = try MeetingCapture(id: id) { samples, side in feed.send(samples, side: side) }
             try capture.start()
             self.capture = capture
             callNote = capture.callAudioError == nil ? nil : "Only your microphone is being recorded. To include the other people on a call, allow Larynx under System Settings → Privacy & Security → System Audio Recording."
@@ -93,11 +97,15 @@ final class MeetingController: ObservableObject {
         ticker?.invalidate(); ticker = nil
         stepper?.cancel(); stepper = nil
         capture?.stop(); capture = nil
+        let feed = self.feed; self.feed = nil
         let duration = Date().timeIntervalSince(started)
         log("meeting: stopped \(id) after \(Int(duration)) s")
         phase = .finishing("Finishing the transcript…")
         let id = self.id, started = self.started
-        Task { await self.finish(id: id, started: started, duration: duration, session: session, first: "Finishing the transcript…") }
+        Task {
+            await feed?.close()  // every buffer recorded before Stop is in the session
+            await self.finish(id: id, started: started, duration: duration, session: session, first: "Finishing the transcript…")
+        }
     }
 
     /// Turns a recorded meeting into its transcript and notes, saves it, clears its spool and opens it. Used by Stop and
@@ -168,16 +176,16 @@ final class MeetingController: ObservableObject {
             for id in ids.sorted() {
                 guard !self.isRecording else { return }
                 let session = MeetingSession { samples in try await transcriber.transcribe(samples) }
-                var longest = 0
+                // A minute at a time (MeetingSession.appendSpool): an hour-long recording never sits in memory whole.
+                try? await Loader.shared.task.value
+                var longest = 0.0
                 for (side, file) in [("You", "\(id)-you.f32"), ("On the call", "\(id)-call.f32")] {
-                    guard let data = try? Data(contentsOf: folder.appendingPathComponent(file)) else { continue }
-                    let samples = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
-                    longest = max(longest, samples.count)
-                    await session.append(samples, side: side)
+                    guard let seconds = try? await session.appendSpool(folder.appendingPathComponent(file), side: side) else { continue }
+                    longest = max(longest, seconds)
                 }
                 let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"; f.locale = Locale(identifier: "en_US_POSIX")
                 let started = f.date(from: id) ?? Date()
-                await self.finish(id: id, started: started, duration: Double(longest) / 16_000, session: session,
+                await self.finish(id: id, started: started, duration: longest, session: session,
                                   first: "Finishing a meeting that was cut off…")
                 if case .failed = self.phase { return }  // leave the message up; the rest wait for the next start
             }
@@ -378,15 +386,14 @@ final class MeetingsModel: ObservableObject {
     func reload() { meetings = MeetingStore.all() }
 
     /// Writes the notes for a meeting that has none (the internet was down, or the key was added later), or again for
-    /// one that has them (a better model or rules since). A meeting recorded before the echo filter loses its echoes.
+    /// one that has them (a better model or rules since). The notes leave out echoes; the saved transcript keeps every line.
     func writeNotes(_ m: Meeting) {
         guard writing == nil else { return }
         writing = m.id; writeFailure[m.id] = nil
         Task {
-            var meeting = m
-            meeting.segments = MeetingEcho.remove(meeting.segments)
             do {
-                meeting.notes = try await MeetingSummarizer.summarize(meeting, model: MeetingSummarizer.Model.chosen(Settings.shared.string(.meetingSummary)))
+                let model = MeetingSummarizer.Model.chosen(Settings.shared.string(.meetingSummary))
+                let meeting = try await m.withNotesWrittenAgain { try await MeetingSummarizer.summarize($0, model: model) }
                 try MeetingStore.save(meeting)
                 reload()
             } catch { writeFailure[m.id] = "\(error)" }

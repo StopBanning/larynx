@@ -15,8 +15,25 @@ public enum Dictionary {
         return map
     }
 
+    public enum EntryError: Error, CustomStringConvertible {
+        case noHeard, noWritten
+        public var description: String {
+            switch self {
+            case .noHeard: return "the word to listen for is empty"
+            case .noWritten: return "the replacement is empty: that would delete the word from every dictation"
+            }
+        }
+    }
+
+    /// Refuses an entry that couldn't be meant: no word to listen for, or nothing to write.
+    public static func check(heard: String, written: String) throws {
+        guard !heard.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw EntryError.noHeard }
+        guard !written.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw EntryError.noWritten }
+    }
+
     /// Adds or replaces one entry and saves the file.
     public static func add(heard: String, written: String) throws {
+        try check(heard: heard, written: written)
         ensureExists()
         var map = load()
         map[heard.lowercased()] = written

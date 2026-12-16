@@ -9,12 +9,13 @@ class Larynx < Formula
 
   depends_on arch: :arm64
   depends_on macos: :sequoia
-  depends_on xcode: ["16.0", :build]
+  depends_on xcode: ["26.0", :build]  # the speech library needs Swift 6.2
 
   def install
     system "swift", "build", "-c", "release", "--disable-sandbox"
     bin.install ".build/release/larynx"
     ENV["LARYNX_NO_WARM"] = "1"  # no model download inside the build sandbox; it happens on first launch
+    ENV["LARYNX_PREBUILT"] = "1" # make-app.sh uses the build above instead of building again inside the sandbox
     system "./scripts/make-app.sh", prefix
   end
 
@@ -23,7 +24,7 @@ class Larynx < Formula
       Larynx.app was built into #{opt_prefix}. Copy it to ~/Applications and open it:
         cp -R #{opt_prefix}/Larynx.app ~/Applications/ && open ~/Applications/Larynx.app
       The setup window asks for three permissions (Microphone, Input Monitoring, Accessibility).
-      The speech model (about 500 MB) downloads on first launch. Nothing you say leaves your Mac.
+      The speech model (about 600 MB) downloads on first launch. Dictation never leaves your Mac.
     EOS
   end
 

@@ -29,6 +29,25 @@ public final class Hotkey: @unchecked Sendable {
 
     /// Can change while running (the menu bar app's Talk Key menu).
     public var keys: [Key]
+
+    /// The talk keys the person chose (settings.json `keys`), or `fallback` when none are saved. The professional key
+    /// is not one of them unless it was chosen as a talk key too.
+    public static func talkKeys(saved: String, fallback: [Key]) -> [Key] {
+        let keys = saved.split(separator: ",").compactMap { Key(rawValue: String($0)) }
+        return keys.isEmpty ? fallback : keys
+    }
+
+    /// What to listen for: the talk keys plus the professional key, which has to be heard to work.
+    public static func listening(talk: [Key], professional: String) -> [Key] {
+        guard let key = Key(rawValue: professional), !talk.contains(key) else { return talk }
+        return talk + [key]
+    }
+
+    /// The talk keys with `key` turned on or off, in menu order; nil when that would leave none.
+    public static func toggled(_ key: Key, in talk: [Key]) -> [Key]? {
+        let on = talk.contains(key) ? Set(talk).subtracting([key]) : Set(talk).union([key])
+        return on.isEmpty ? nil : Key.allCases.filter(on.contains)
+    }
     /// Hands-free: a quick double-tap of a talk key keeps recording after you let go; the next press finishes.
     public var doubleTapLocks = true
     /// Keys that toggle hands-free with a single press (a second macro-pad button, say): press to start, press to finish.
@@ -155,7 +174,22 @@ public final class Hotkey: @unchecked Sendable {
         guard let key = (keys + toggleKeys).first(where: { $0.keyCode == code }) else { return }
         eventStamp = event.timestamp
         defer { eventStamp = 0 }
-        keyChanged(key, pressed: event.flags.contains(key.flag))
+        keyChanged(key, pressed: Hotkey.isPressed(key, flags: event.flags.rawValue))
+    }
+
+    /// Whether `key` is down, from a flagsChanged event's flags.
+    public static func isPressed(_ key: Key, flags: UInt64) -> Bool {
+        // Left and right bits of each modifier (IOLLEvent.h: NX_DEVICE{L,R}{ALT,CMD,CTL}KEYMASK).
+        let sides: (left: UInt64, right: UInt64)
+        switch key {
+        case .fn: return flags & key.flag.rawValue != 0
+        case .rightOption: sides = (0x20, 0x40)
+        case .rightCommand: sides = (0x08, 0x10)
+        case .rightControl: sides = (0x01, 0x2000)
+        }
+        // A keyboard that sets neither bit only has the generic flag to go by.
+        guard flags & (sides.left | sides.right) != 0 else { return flags & key.flag.rawValue != 0 }
+        return flags & sides.right != 0
     }
 
     /// A non-modifier key went down.

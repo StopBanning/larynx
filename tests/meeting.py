@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Meeting mode test (docs/MEETINGS.md): scripted meetings in, checked notes out.
 
-    scripts/when-idle.sh python3 tests/meeting.py [--summary both|on-device|private-cloud] [--only weekly-sync]
+    scripts/when-idle.sh python3 tests/meeting.py [--summary on-device|claude|both] [--only weekly-sync]
+
+Notes are written on this Mac by default. --summary claude (or both, or all) sends each scripted transcript to Claude
+on your own plan or key: only ask for it when you mean to.
 
 Each script in tests/meetings/ is voiced line by line with macOS voices onto two tracks, the way a call sounds to
 Larynx: "you" (the microphone) and "call" (everyone else). `larynx meeting` turns them into a transcript and notes,
@@ -93,9 +96,11 @@ def check(notes, script, transcript):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--binary", default=str(ROOT / ".build/release/larynx"))
-    ap.add_argument("--summary", default="both")
+    ap.add_argument("--summary", default="on-device")
     ap.add_argument("--only")
     a = ap.parse_args()
+    if a.summary in ("claude", "both", "all"):
+        print(f"--summary {a.summary}: the scripted transcripts go to Claude on your plan or key.")
     failures = 0
     for f in sorted((ROOT / "tests/meetings").glob("*.json")):
         if a.only and f.stem != a.only: continue

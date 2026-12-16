@@ -55,7 +55,7 @@ final class FirstRunModel: ObservableObject {
     private var preparingSince: Date?
     @Published var level: Float = 0
     @Published var tryText = ""
-    @Published var talkKey = ((activeHotkey?.keys ?? listenKeys).first ?? .rightOption).rawValue
+    @Published var talkKey = (chosenTalkKeys().first ?? .rightOption).rawValue
     private var timer: Timer?
     private var meter: AVAudioEngine?
 
@@ -258,7 +258,7 @@ struct FirstRunView: View {
                 ModelRow(state: model.modelState, preparingSeconds: model.preparingSeconds)
             }
             Section("Try it") {
-                Text("Click in the box, hold \((activeHotkey?.keys ?? listenKeys).map(\.label).joined(separator: " or ")), say a sentence, let go.")
+                Text("Click in the box, hold \(chosenTalkKeys().map(\.label).joined(separator: " or ")), say a sentence, let go.")
                     .font(.caption).foregroundStyle(.secondary)
                 TextEditor(text: $model.tryText).frame(height: 80).font(.body)
             }

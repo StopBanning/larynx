@@ -2,7 +2,8 @@
 # Builds Larynx.app (menu bar dictation) into ~/Applications and signs it ad hoc.
 set -euo pipefail
 cd "${0:a:h}/.."
-swift build -c release
+# LARYNX_PREBUILT: the caller already ran the release build (Homebrew builds once, with its own sandbox flag).
+[ -n "${LARYNX_PREBUILT:-}" ] || swift build -c release
 APP="${1:-$HOME/Applications}/Larynx.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS"
