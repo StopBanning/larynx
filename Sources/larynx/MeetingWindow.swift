@@ -378,15 +378,14 @@ final class MeetingsModel: ObservableObject {
     func reload() { meetings = MeetingStore.all() }
 
     /// Writes the notes for a meeting that has none (the internet was down, or the key was added later), or again for
-    /// one that has them (a better model or rules since). A meeting recorded before the echo filter loses its echoes.
+    /// one that has them (a better model or rules since). The notes leave out echoes; the saved transcript keeps every line.
     func writeNotes(_ m: Meeting) {
         guard writing == nil else { return }
         writing = m.id; writeFailure[m.id] = nil
         Task {
-            var meeting = m
-            meeting.segments = MeetingEcho.remove(meeting.segments)
             do {
-                meeting.notes = try await MeetingSummarizer.summarize(meeting, model: MeetingSummarizer.Model.chosen(Settings.shared.string(.meetingSummary)))
+                let model = MeetingSummarizer.Model.chosen(Settings.shared.string(.meetingSummary))
+                let meeting = try await m.withNotesWrittenAgain { try await MeetingSummarizer.summarize($0, model: model) }
                 try MeetingStore.save(meeting)
                 reload()
             } catch { writeFailure[m.id] = "\(error)" }

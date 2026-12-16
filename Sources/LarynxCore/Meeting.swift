@@ -420,3 +420,15 @@ public enum MeetingSpeakers {
         return segments.map { var s = $0; if let n = map[s.speaker] { s.speaker = n }; return s }
     }
 }
+
+public extension Meeting {
+    /// The meeting with notes written again by `write`, which gets the transcript without its echoes (a meeting recorded
+    /// before the echo filter has them). The saved transcript stays as recorded.
+    func withNotesWrittenAgain(_ write: (Meeting) async throws -> MeetingNotes) async throws -> Meeting {
+        var forNotes = self
+        forNotes.segments = MeetingEcho.remove(segments)
+        var result = self
+        result.notes = try await write(forNotes)
+        return result
+    }
+}
