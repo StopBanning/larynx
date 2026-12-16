@@ -7,13 +7,20 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::Mutex;
+use std::time::Duration;
+
+/// How long one cleanup may take before larynx-text is taken to be stuck. A round trip is well under a millisecond;
+/// this only has to be long enough for a very long dictation on a slow, busy PC.
+const LIMIT: Duration = Duration::from_secs(5);
 
 struct Proc {
     child: Child,
     stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
+    /// Its reply lines, read on a thread of their own so a stuck larynx-text can't hold up a dictation past `LIMIT`.
+    replies: Receiver<String>,
 }
 
 pub struct Cleanup {
@@ -92,8 +99,17 @@ fn spawn(path: &Path) -> Result<Proc, String> {
     let mut child = cmd.spawn().map_err(|e| format!("{}: {e}", path.display()))?;
     let stdin = child.stdin.take().ok_or("no stdin")?;
     let mut stdout = BufReader::new(child.stdout.take().ok_or("no stdout")?);
-    let mut line = String::new();
-    stdout.read_line(&mut line).map_err(|e| e.to_string())?;
+    let (tx, replies) = std::sync::mpsc::channel();
+    std::thread::spawn(move || loop {
+        let mut line = String::new();
+        match stdout.read_line(&mut line) {
+            Ok(n) if n > 0 => {
+                if tx.send(line).is_err() { return; }
+            }
+            _ => return, // it exited or was killed: the channel closes
+        }
+    });
+    let line = replies.recv_timeout(LIMIT * 2).unwrap_or_default();
     if !line.contains("ready") {
         let _ = child.kill();
         let mut err = String::new();
@@ -105,7 +121,7 @@ fn spawn(path: &Path) -> Result<Proc, String> {
     }
     // Nothing reads its stderr from here on; drop it so a chatty child can never block on a full pipe.
     drop(child.stderr.take());
-    Ok(Proc { child, stdin, stdout })
+    Ok(Proc { child, stdin, replies })
 }
 
 impl Cleanup {
@@ -114,12 +130,10 @@ impl Cleanup {
         Ok(Cleanup { path: path.to_path_buf(), proc: Mutex::new(Some(proc)) })
     }
 
-    fn ask(proc: &mut Proc, request: &str) -> Option<String> {
-        proc.stdin.write_all(request.as_bytes()).ok()?;
-        proc.stdin.write_all(b"\n").ok()?;
-        proc.stdin.flush().ok()?;
-        let mut line = String::new();
-        (proc.stdout.read_line(&mut line).ok()? > 0).then_some(line)
+    fn ask(proc: &mut Proc, request: &str) -> Result<String, RecvTimeoutError> {
+        let sent = proc.stdin.write_all(request.as_bytes()).and_then(|_| proc.stdin.write_all(b"\n")).and_then(|_| proc.stdin.flush());
+        if sent.is_err() { return Err(RecvTimeoutError::Disconnected); }
+        proc.replies.recv_timeout(LIMIT)
     }
 
     pub fn clean(&self, text: &str, options: &Options) -> Cleaned {
@@ -131,12 +145,16 @@ impl Cleanup {
                 *guard = spawn(&self.path).ok();
             }
             let Some(proc) = guard.as_mut() else { break };
-            if let Some(reply) = Self::ask(proc, &request) {
+            let answer = Self::ask(proc, &request);
+            if let Ok(reply) = answer {
                 return serde_json::from_str(reply.trim()).unwrap_or(fallback);
             }
-            // It died: start it again once.
+            // It died or is stuck: stop it, and the next dictation starts a fresh one.
             let _ = proc.child.kill();
+            let _ = proc.child.wait();
             *guard = None;
+            // A stuck one already cost `LIMIT`: these words go out as heard rather than waiting that long again.
+            if answer == Err(RecvTimeoutError::Timeout) { break; }
         }
         fallback
     }
@@ -211,6 +229,45 @@ pub fn mode_for_exe(exe: &str) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stand-in larynx-text that says ready, then answers each line by `reply` (a shell command).
+    #[cfg(unix)]
+    fn fake(name: &str, reply: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("larynx-text-fake-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let p = dir.join("larynx-text");
+        std::fs::write(&p, format!("#!/bin/sh\necho ready\nwhile read line; do {reply}; done\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+        p
+    }
+
+    /// A larynx-text that hangs (rather than crashing) gives the words back as heard within the time limit, and the
+    /// next dictation is cleaned by a fresh one instead of waiting on the stuck one.
+    #[cfg(unix)]
+    #[test]
+    fn a_hung_cleanup_gives_up_and_starts_again() {
+        let flag = std::env::temp_dir().join(format!("larynx-text-hung-{}", std::process::id()));
+        let _ = std::fs::remove_file(&flag);
+        // The first one to answer hangs; the one started after it answers.
+        let path = fake("hung", &format!(
+            "if [ -e {f} ]; then echo '{{\"text\":\"cleaned\"}}'; else touch {f}; exec sleep 600; fi", f = flag.display()));
+        let lib = std::sync::Arc::new(Cleanup::load(&path).unwrap());
+        let opts = Options { mode: "standard".into(), style: "casual".into(), ..Default::default() };
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (l, o) = (lib.clone(), opts.clone());
+        std::thread::spawn(move || {
+            let t0 = std::time::Instant::now();
+            let first = l.clean("as heard", &o).text;
+            let second = l.clean("as heard", &o).text;
+            let _ = tx.send((first, second, t0.elapsed()));
+        });
+        let (first, second, took) = rx.recv_timeout(std::time::Duration::from_secs(10)).expect("clean() hung");
+        assert_eq!(first, "as heard");
+        assert_eq!(second, "cleaned");
+        assert!(took < std::time::Duration::from_secs(8), "{took:?}");
+        let _ = std::fs::remove_file(&flag);
+    }
 
     #[test]
     fn modes() {
