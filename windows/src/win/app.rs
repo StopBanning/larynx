@@ -482,12 +482,26 @@ impl App {
             self.schedule_hide(2500);
             return;
         };
+        // The speech engine is busy while a stopped meeting is transcribed (minutes, for a long one). Waiting for it
+        // here would freeze the tray, the pill and the panel until it was done: say so and come back instead.
+        let mut speech = match engine.try_lock() {
+            Ok(e) => e,
+            Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                self.log.write(serde_json::json!({"event": "key_down_busy", "why": "a meeting is being transcribed"}));
+                self.pill.update(|s| s.mode = Mode::Problem("Finishing your meeting's transcript. Try again in a moment.".into()));
+                self.pill.show_at(None, None);
+                self.schedule_hide(2500);
+                return;
+            }
+        };
         let target = focus::current();
         let exe = target.and_then(|t| focus::exe_path(t.pid)).unwrap_or_default();
         let mode = text::mode_for_exe(&exe);
         let app_name = std::path::Path::new(&exe).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let buffer = self.recorder.begin();
-        let dictation = Dictation::new(&mut engine.lock().unwrap(), buffer, Config::default());
+        let dictation = Dictation::new(&mut speech, buffer, Config::default());
+        drop(speech);
         self.log.write(serde_json::json!({"event": "key_down", "app": app_name, "mode": mode, "since_key_ms": at.elapsed().as_secs_f64() * 1000.0}));
         // Above the caret when the app reports one, else above the focused field, else above the taskbar.
         let anchor = target.and_then(|t| t.caret).or_else(|| Uia::new().and_then(|u| u.focused().bounds));
@@ -509,14 +523,22 @@ impl App {
         let level = self.recorder.level();
         match &mut self.phase {
             Phase::Listening(l) => {
+                // Never wait for the engine on this thread: if it's busy (a meeting being transcribed, the last
+                // dictation finishing), the live words wait for the next tick.
                 let words = match &self.engine {
-                    Some(e) => l.dictation.tick(&mut e.lock().unwrap()),
-                    None => String::new(),
+                    Some(e) => match e.try_lock() {
+                        Ok(mut e) => Some(l.dictation.tick(&mut e)),
+                        Err(std::sync::TryLockError::Poisoned(e)) => Some(l.dictation.tick(&mut e.into_inner())),
+                        Err(std::sync::TryLockError::WouldBlock) => None,
+                    },
+                    None => Some(String::new()),
                 };
                 self.pill.update(|s| {
                     s.levels.remove(0);
                     s.levels.push(level);
-                    s.words = words;
+                    if let Some(words) = words {
+                        s.words = words;
+                    }
                 });
             }
             Phase::Finishing => self.pill.repaint(),
