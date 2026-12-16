@@ -44,7 +44,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         statusLine.isEnabled = false
         menu.addItem(statusLine)
-        let keys = activeHotkey?.keys ?? listenKeys
+        let keys = chosenTalkKeys()
         let hint = NSMenuItem(title: "Hold " + keys.map(\.label).joined(separator: " or ") + " to talk", action: nil, keyEquivalent: "")
         hint.isEnabled = false
         menu.addItem(hint)
@@ -156,7 +156,7 @@ final class MenuController: NSObject, NSMenuDelegate {
         none.representedObject = ""
         none.state = current.isEmpty ? .on : .off
         toggleMenu.addItem(none)
-        for key in Hotkey.Key.allCases where !keys.contains(key) {
+        for key in Hotkey.Key.allCases where !withProfessionalKey(keys).contains(key) {
             let item = NSMenuItem(title: key.label, action: #selector(chooseToggleKey(_:)), keyEquivalent: "")
             item.target = self
             item.representedObject = key.rawValue
@@ -304,15 +304,13 @@ final class MenuController: NSObject, NSMenuDelegate {
     /// hands-free can't also be it).
     @objc func chooseProfessionalKey(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, save(raw, for: .professionalKey) else { return }
-        if let hotkey = activeHotkey { hotkey.keys = withProfessionalKey(hotkey.keys) }
+        activeHotkey?.keys = withProfessionalKey(chosenTalkKeys())  // the old professional key stops being heard
         log("professional key: " + (Hotkey.Key(rawValue: raw)?.label ?? "none"))
     }
 
     @objc func toggleKey(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let key = Hotkey.Key(rawValue: raw) else { return }
-        var keys = activeHotkey?.keys ?? listenKeys
-        if keys.contains(key) { keys.removeAll { $0 == key } } else { keys.append(key) }
-        guard !keys.isEmpty else { return }  // always keep one talk key
+        guard let keys = Hotkey.toggled(key, in: chosenTalkKeys()) else { return }  // always keep one talk key
         guard save(keys.map(\.rawValue).joined(separator: ","), for: .keys) else { return }
         activeHotkey?.keys = withProfessionalKey(keys)
         log("talk keys: " + keys.map(\.label).joined(separator: ", "))
