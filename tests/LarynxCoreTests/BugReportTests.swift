@@ -40,6 +40,14 @@ struct BugReportTests {
         #expect(r.contains("asr 90") && r.contains("asr 88") && r.contains("11-18 09:15:01.000"))
     }
 
+    @Test func aRecoveredDictationsWordsAreLeftOut() {
+        // Only the "| said:" marker shows where the words start in this line: it has no result-line timings.
+        let log = "larynx: recovered dictation 20261118-091503-000-ghi789 (5 words) | said: Leave the key under the mat."
+        let r = BugReport.build(app: "Larynx 1.0", computer: "macOS 26", log: log, meetings: [], home: "")
+        #expect(!r.contains("under the mat"), "leaked:\n\(r)")
+        #expect(r.contains("recovered dictation 20261118-091503-000-ghi789 (5 words) | said: (words left out)"))
+    }
+
     @Test func onlyTheEndOfALongLog() {
         let log = (0..<1000).map { "larynx: tap \($0)" }.joined(separator: "\n")
         let r = BugReport.build(app: "", computer: "", log: log, meetings: [], home: "")
