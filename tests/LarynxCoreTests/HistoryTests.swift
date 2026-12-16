@@ -408,3 +408,11 @@ private let tone: [Float] = (0..<16_000).map { sinf(Float($0) * 0.05) * 0.2 }
     #expect(Learner.mayLearn(heard: "Logus", written: "Locust", dictionary: dictionary, terms: terms))
     #expect(Learner.mayLearn(heard: "google claude", written: "Google Cloud", dictionary: dictionary, terms: terms))
 }
+
+/// The spool holds a dictation's audio before it is transcribed: only its owner may read the folder.
+@Test func theSpoolFolderIsOwnerOnly() throws {
+    let f = try HistoryFixture()
+    #expect(f.history.begin(samples: tone, app: nil, mode: .ai, privateField: false).persists)
+    let mode = try FileManager.default.attributesOfItem(atPath: f.history.spoolDir.path)[.posixPermissions] as? NSNumber
+    #expect(mode?.int16Value == 0o700)
+}
