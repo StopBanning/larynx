@@ -78,8 +78,8 @@ public enum MeetingSummarizer {
     /// How the transcript's speaker labels read, said once in every prompt.
     static let legend = """
         In the transcript, "You" is the person these notes are for. "On the call" (or "Person 1", "Person 2"...) are the
-        other people; work out their names from how they are addressed ("Go ahead, Dana" means the next person to speak
-        is Dana) and use the names.
+        other people; work out their names from how they are addressed (when someone says "go ahead" and a name, the
+        next person to speak has that name) and use the names. Use only names said in the transcript.
         """
 
     /// A line for the notes model when "You" said little (under a quarter of the words in a meeting of 150 words or
@@ -168,7 +168,19 @@ public enum MeetingSummarizer {
     static func verify(_ notes: GeneratedNotes, against meeting: Meeting) -> GeneratedNotes {
         let said = meeting.segments.map(\.text).joined(separator: " ").lowercased()
         let saidNumbers = numbers(said)
-        func honest(_ text: String) -> Bool { numbers(text.lowercased()).isSubset(of: saidNumbers) }
+        let speakers = Set(meeting.segments.map { $0.speaker.lowercased() })
+        // A line credited to someone who neither spoke nor was named ("Person 1 said..." in a meeting where only you
+        // spoke) is made up: the small model fills in a speaker it was told about in the rules.
+        func credited(_ text: String) -> Bool {
+            let ns = text as NSString
+            guard let re = try? NSRegularExpression(pattern: "\\b(Person \\d+|[A-Z][a-z]+)\\s+(said|says|asked|told|agreed|suggested|wanted|wants|mentioned|promised|offered|will|would)\\b")
+            else { return true }
+            return re.matches(in: text, range: NSRange(location: 0, length: ns.length)).allSatisfy { m in
+                let who = ns.substring(with: m.range(at: 1)).lowercased()
+                return speakers.contains(who) || Self.anyone.contains(who) || said.contains(who)
+            }
+        }
+        func honest(_ text: String) -> Bool { numbers(text.lowercased()).isSubset(of: saidNumbers) && credited(text) }
         var n = notes
         n.summary = n.summary.filter(honest)
         n.decisions = dedupe(n.decisions.filter(honest))
@@ -184,6 +196,10 @@ public enum MeetingSummarizer {
         }
         return n
     }
+
+    /// Words that credit a line without naming anyone.
+    static let anyone: Set<String> = ["you", "he", "she", "they", "we", "it", "everyone", "everybody", "someone",
+                                      "somebody", "nobody", "no", "one", "all", "both", "each"]
 
     static func numbers(_ text: String) -> Set<String> {
         let ns = text as NSString
