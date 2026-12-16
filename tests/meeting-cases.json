@@ -530,6 +530,94 @@
     ],
     "openQuestions": []
    }
+  },
+  {
+   "name": "a line credited to someone who never spoke is left out",
+   "segments": [
+    {
+     "speaker": "You",
+     "start": 0,
+     "end": 1.7,
+     "text": "Please send the report tomorrow."
+    }
+   ],
+   "notes": {
+    "title": "t",
+    "summary": [
+     "You asked for the report.",
+     "Person 1 said to send it tomorrow.",
+     "Dana said to send it tomorrow.",
+     "The report is due tomorrow."
+    ],
+    "decisions": [
+     "You asked for the report.",
+     "Person 1 said to send it tomorrow.",
+     "Dana said to send it tomorrow.",
+     "The report is due tomorrow."
+    ],
+    "actionItems": [],
+    "openQuestions": []
+   },
+   "expect": {
+    "title": "t",
+    "summary": [
+     "You asked for the report.",
+     "The report is due tomorrow."
+    ],
+    "decisions": [
+     "You asked for the report.",
+     "The report is due tomorrow."
+    ],
+    "actionItems": [],
+    "openQuestions": []
+   }
+  },
+  {
+   "name": "a line credited to someone in the meeting stays",
+   "segments": [
+    {
+     "speaker": "You",
+     "start": 0,
+     "end": 1,
+     "text": "Go ahead, Priya."
+    },
+    {
+     "speaker": "Person 1",
+     "start": 1,
+     "end": 3,
+     "text": "I'll send the report tomorrow."
+    }
+   ],
+   "notes": {
+    "title": "t",
+    "summary": [
+     "Priya said she would send the report tomorrow.",
+     "Person 1 said the report comes tomorrow.",
+     "You asked Priya to go ahead."
+    ],
+    "decisions": [
+     "Priya said she would send the report tomorrow.",
+     "Person 1 said the report comes tomorrow.",
+     "You asked Priya to go ahead."
+    ],
+    "actionItems": [],
+    "openQuestions": []
+   },
+   "expect": {
+    "title": "t",
+    "summary": [
+     "Priya said she would send the report tomorrow.",
+     "Person 1 said the report comes tomorrow.",
+     "You asked Priya to go ahead."
+    ],
+    "decisions": [
+     "Priya said she would send the report tomorrow.",
+     "Person 1 said the report comes tomorrow.",
+     "You asked Priya to go ahead."
+    ],
+    "actionItems": [],
+    "openQuestions": []
+   }
   }
  ],
  "prompt": [
