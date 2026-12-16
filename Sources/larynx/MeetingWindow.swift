@@ -168,16 +168,16 @@ final class MeetingController: ObservableObject {
             for id in ids.sorted() {
                 guard !self.isRecording else { return }
                 let session = MeetingSession { samples in try await transcriber.transcribe(samples) }
-                var longest = 0
+                // A minute at a time (MeetingSession.appendSpool): an hour-long recording never sits in memory whole.
+                try? await Loader.shared.task.value
+                var longest = 0.0
                 for (side, file) in [("You", "\(id)-you.f32"), ("On the call", "\(id)-call.f32")] {
-                    guard let data = try? Data(contentsOf: folder.appendingPathComponent(file)) else { continue }
-                    let samples = data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }
-                    longest = max(longest, samples.count)
-                    await session.append(samples, side: side)
+                    guard let seconds = try? await session.appendSpool(folder.appendingPathComponent(file), side: side) else { continue }
+                    longest = max(longest, seconds)
                 }
                 let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"; f.locale = Locale(identifier: "en_US_POSIX")
                 let started = f.date(from: id) ?? Date()
-                await self.finish(id: id, started: started, duration: Double(longest) / 16_000, session: session,
+                await self.finish(id: id, started: started, duration: longest, session: session,
                                   first: "Finishing a meeting that was cut off…")
                 if case .failed = self.phase { return }  // leave the message up; the rest wait for the next start
             }
