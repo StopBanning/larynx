@@ -216,8 +216,11 @@ public enum MeetingTranscriber {
 /// after it, or the 28-second limit) and keeps the rest for later. `finish()` transcribes whatever is left.
 public actor MeetingSession {
     public let rate: Double
-    private var tracks: [String: [Float]] = [:]
-    private var done: [String: Int] = [:]          // samples already turned into segments, per side
+    private var tracks: [String: [Float]] = [:]    // per side, the audio from `base` on
+    private var base: [String: Int] = [:]          // samples already let go from the front of each track
+    private var done: [String: Int] = [:]          // samples already turned into segments, per side (from the start)
+    /// How much audio a side keeps when nothing in it has been transcribed yet: more than the longest utterance (28 s).
+    static let keepSeconds: Double = 30
     public private(set) var segments: [MeetingSegment] = []
     private let transcribe: @Sendable ([Float]) async throws -> String
 
@@ -227,7 +230,7 @@ public actor MeetingSession {
 
     public func append(_ samples: [Float], side: String) { tracks[side, default: []].append(contentsOf: samples) }
 
-    public var duration: Double { Double(tracks.values.map(\.count).max() ?? 0) / rate }
+    public var duration: Double { Double(tracks.map { (base[$0.key] ?? 0) + $0.value.count }.max() ?? 0) / rate }
 
     public func samples(side: String) -> [Float] { tracks[side] ?? [] }
 
@@ -235,6 +238,21 @@ public actor MeetingSession {
     /// speech model, and two steps reading the same `done` would transcribe the same audio twice (Stop pressed during
     /// the 20-second step).
     private var running: Task<Void, Error>?
+
+    /// Appends a spool file (raw 32-bit float samples) and returns its length in seconds.
+    /// Read a minute at a time with a step after each, so an hour-long recording never sits in memory whole. Throws
+    /// only when the file can't be read.
+    public func appendSpool(_ url: URL, side: String) async throws -> Double {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var total = 0
+        while let data = try file.read(upToCount: Int(rate * 60) * 4), !data.isEmpty {
+            append(data.withUnsafeBytes { Array($0.bindMemory(to: Float.self)) }, side: side)
+            total += data.count / 4
+            try? await step()  // a failed step keeps its audio; finish() tries it again, so read on
+        }
+        return Double(total) / rate
+    }
 
     /// Transcribes the utterances that have ended. With `final`, everything that is left.
     public func step(final: Bool = false) async throws {
@@ -247,9 +265,9 @@ public actor MeetingSession {
     private func transcribeEnded(final: Bool) async throws {
         for side in tracks.keys.sorted() {
             let track = tracks[side] ?? []
-            let from = done[side] ?? 0
-            guard track.count > from else { continue }
-            let pending = Array(track[from...])
+            let first = base[side] ?? 0, from = done[side] ?? 0
+            guard first + track.count > from else { continue }
+            let pending = Array(track[(from - first)...])
             var spans = Utterances.split(pending, rate: rate)
             // An utterance still running at the end of the audio may not be finished: wait for more, unless final.
             if !final, let last = spans.last, Double(pending.count) / rate - last.end < 0.6 { spans.removeLast() }
@@ -263,8 +281,14 @@ public actor MeetingSession {
                     segments.append(MeetingSegment(speaker: side, start: offset + span.start, end: offset + span.end, text: text))
                 }
             }
-            if final { done[side] = track.count }
+            if final { done[side] = first + track.count }
             else if let last = spans.last { done[side] = from + min(pending.count, Int(last.end * rate)) }
+            // Only after a step that worked (a failed one keeps everything for the next try): audio more than
+            // `keepSeconds` back that isn't in an utterance by now never will be (utterances end within 28 s), so a
+            // silent stretch isn't rescanned from the start every step. Then let go of what's done.
+            if !final { done[side] = max(done[side] ?? from, first + track.count - Int(rate * Self.keepSeconds)) }
+            let drop = (done[side] ?? 0) - first
+            if drop > 0 { tracks[side]?.removeFirst(drop); base[side] = first + drop }
         }
         segments.sort { $0.start < $1.start }
     }
