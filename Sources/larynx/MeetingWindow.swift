@@ -13,6 +13,7 @@ final class MeetingController: ObservableObject {
     @Published var phase: Phase = .idle
     @Published var levels: (you: Float, call: Float) = (0, 0)
     @Published var callNote: String?
+    @Published var saveNote: String?
     @Published var micMuted = false
 
     private var capture: MeetingCapture?
@@ -83,6 +84,9 @@ final class MeetingController: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self, let c = self.capture else { return }
                 self.levels = (c.level("You"), c.level("On the call"))
+                if let e = c.spoolError, self.saveNote == nil {
+                    self.saveNote = "Larynx can't save this recording to disk (\(e)). It is still being transcribed: stop the meeting soon, and free some space."
+                }
                 self.objectWillChange.send()
             }
         }
@@ -93,6 +97,7 @@ final class MeetingController: ObservableObject {
         ticker?.invalidate(); ticker = nil
         stepper?.cancel(); stepper = nil
         capture?.stop(); capture = nil
+        saveNote = nil
         let duration = Date().timeIntervalSince(started)
         log("meeting: stopped \(id) after \(Int(duration)) s")
         phase = .finishing("Finishing the transcript…")
@@ -274,6 +279,10 @@ struct RecordingView: View {
                 }
                 if let note = controller.callNote {
                     Text(note).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                if let note = controller.saveNote {
+                    Label(note, systemImage: "exclamationmark.triangle").font(.system(size: 13)).foregroundStyle(.orange)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             case .finishing(let message):
                 HStack(spacing: 12) {
