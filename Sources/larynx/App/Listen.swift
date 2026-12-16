@@ -165,10 +165,10 @@ func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> 
             Task { @MainActor in
                 guard let session, session.isCurrentRecording, !ListenSession.previewBusy, !ListenSession.warming, recorder.isRecording,
                       Date() >= ListenSession.nextPreview else { return }
-                // A busy Mac gets no live words (BusyMac), but the speech model still needs to stay awake: without the
+                // A busy Mac or a password field gets no live words (BusyMac), but the speech model still needs to stay awake: without the
                 // previews it slept mid-dictation, and long dictations waited on it (Dec 7-10: p90 0.5 s to 1.7 s).
                 // A warm-up is half a second of near-silence, at most once every 4 s.
-                guard BusyMac.allowsPreview(load: loadAverage()) else {
+                guard BusyMac.allowsPreview(load: loadAverage(), privateField: session.privateField) else {
                     ListenSession.previewBusy = true
                     await transcriber.warmUp()
                     ListenSession.previewBusy = false
