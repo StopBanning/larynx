@@ -155,7 +155,22 @@ public final class Hotkey: @unchecked Sendable {
         guard let key = (keys + toggleKeys).first(where: { $0.keyCode == code }) else { return }
         eventStamp = event.timestamp
         defer { eventStamp = 0 }
-        keyChanged(key, pressed: event.flags.contains(key.flag))
+        keyChanged(key, pressed: Hotkey.isPressed(key, flags: event.flags.rawValue))
+    }
+
+    /// Whether `key` is down, from a flagsChanged event's flags.
+    public static func isPressed(_ key: Key, flags: UInt64) -> Bool {
+        // Left and right bits of each modifier (IOLLEvent.h: NX_DEVICE{L,R}{ALT,CMD,CTL}KEYMASK).
+        let sides: (left: UInt64, right: UInt64)
+        switch key {
+        case .fn: return flags & key.flag.rawValue != 0
+        case .rightOption: sides = (0x20, 0x40)
+        case .rightCommand: sides = (0x08, 0x10)
+        case .rightControl: sides = (0x01, 0x2000)
+        }
+        // A keyboard that sets neither bit only has the generic flag to go by.
+        guard flags & (sides.left | sides.right) != 0 else { return flags & key.flag.rawValue != 0 }
+        return flags & sides.right != 0
     }
 
     /// A non-modifier key went down.

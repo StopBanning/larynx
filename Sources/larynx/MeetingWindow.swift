@@ -13,6 +13,7 @@ final class MeetingController: ObservableObject {
     @Published var phase: Phase = .idle
     @Published var levels: (you: Float, call: Float) = (0, 0)
     @Published var callNote: String?
+    private var feed: MeetingFeed?
     @Published var saveNote: String?
     @Published var micMuted = false
 
@@ -59,7 +60,10 @@ final class MeetingController: ObservableObject {
         let session = MeetingSession { samples in try await transcriber.transcribe(samples) }
         self.session = session
         do {
-            let capture = try MeetingCapture(id: id) { samples, side in Task { await session.append(samples, side: side) } }
+            // One ordered feed: a Task per buffer could reach the session out of order under load.
+            let feed = MeetingFeed(session)
+            self.feed = feed
+            let capture = try MeetingCapture(id: id) { samples, side in feed.send(samples, side: side) }
             try capture.start()
             self.capture = capture
             callNote = capture.callAudioError == nil ? nil : "Only your microphone is being recorded. To include the other people on a call, allow Larynx under System Settings → Privacy & Security → System Audio Recording."
@@ -97,12 +101,16 @@ final class MeetingController: ObservableObject {
         ticker?.invalidate(); ticker = nil
         stepper?.cancel(); stepper = nil
         capture?.stop(); capture = nil
+        let feed = self.feed; self.feed = nil
         saveNote = nil
         let duration = Date().timeIntervalSince(started)
         log("meeting: stopped \(id) after \(Int(duration)) s")
         phase = .finishing("Finishing the transcript…")
         let id = self.id, started = self.started
-        Task { await self.finish(id: id, started: started, duration: duration, session: session, first: "Finishing the transcript…") }
+        Task {
+            await feed?.close()  // every buffer recorded before Stop is in the session
+            await self.finish(id: id, started: started, duration: duration, session: session, first: "Finishing the transcript…")
+        }
     }
 
     /// Turns a recorded meeting into its transcript and notes, saves it, clears its spool and opens it. Used by Stop and

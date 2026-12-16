@@ -45,6 +45,11 @@ final class MeetingCapture: @unchecked Sendable {
     /// `callAudioError` and the meeting goes on with the microphone alone, which still hears an in-person meeting.
     func start() throws {
         let input = mic.inputNode
+        // The microphone picked in Settings (micDevice), as dictation uses; the system default if it's unplugged.
+        if var device = AudioDevices.current(chosenUID: Settings.shared.string(.micDevice)), let unit = input.audioUnit {
+            AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device,
+                                 UInt32(MemoryLayout<AudioDeviceID>.size))
+        }
         let format = input.outputFormat(forBus: 0)
         micConverter = AVAudioConverter(from: format, to: Self.target)
         input.installTap(onBus: 0, bufferSize: 4096, format: format) { [weak self] buffer, _ in
