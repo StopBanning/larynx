@@ -54,6 +54,8 @@ final class Pill {
     func listen(app: NSRunningApplication?, privateField: Bool, professional: Bool = false, field: NSRect? = nil, level: @escaping () -> Float) {
         guard Pill.enabled else { return }
         let content = build()
+        // Kept out of screenshots and recordings while dictating somewhere private (until the next dictation).
+        panel?.sharingType = privateField ? .none : .readOnly
         cancelHide()
         phase = .listening
         self.level = level
