@@ -234,6 +234,11 @@ public actor MeetingSession {
 
     public func samples(side: String) -> [Float] { tracks[side] ?? [] }
 
+    /// The step in progress. Steps run one after another: an actor lets a second call in while the first waits on the
+    /// speech model, and two steps reading the same `done` would transcribe the same audio twice (Stop pressed during
+    /// the 20-second step).
+    private var running: Task<Void, Error>?
+
     /// Appends a spool file (raw 32-bit float samples) and returns its length in seconds.
     /// Read a minute at a time with a step after each, so an hour-long recording never sits in memory whole. Throws
     /// only when the file can't be read.
@@ -251,6 +256,13 @@ public actor MeetingSession {
 
     /// Transcribes the utterances that have ended. With `final`, everything that is left.
     public func step(final: Bool = false) async throws {
+        let previous = running
+        let task = Task { _ = try? await previous?.value; try await self.transcribeEnded(final: final) }
+        running = task
+        try await task.value
+    }
+
+    private func transcribeEnded(final: Bool) async throws {
         for side in tracks.keys.sorted() {
             let track = tracks[side] ?? []
             let first = base[side] ?? 0, from = done[side] ?? 0

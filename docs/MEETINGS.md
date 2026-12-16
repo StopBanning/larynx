@@ -6,7 +6,8 @@ fix afterwards.
 
 ## What the person does
 
-1. **Start.** Menu bar → Start Meeting, or a shortcut (⌥⌘M). A small pill shows a red dot, the time and the level of
+1. **Start.** Menu bar → Start Recording a Meeting (⌥⌘M while the menu is open; a shortcut that works from any app is
+   planned). A small pill shows a red dot, the time and the level of
    each side (you, and the call). Nothing else on screen.
 2. **Talk.** In a room, Larynx hears the room through the Mac's microphone. On a call (Zoom, Teams, Meet, FaceTime,
    anything), it also hears the call's audio directly from the Mac, so it gets the other people clearly, not through
@@ -20,7 +21,8 @@ fix afterwards.
    - **Action items**: what, who, by when (only when someone said so: never guessed);
    - **Open questions**;
    - the full transcript underneath, with times and who said what, searchable.
-5. **Use it.** Copy (Markdown or plain), Email it (opens Mail with the summary), Save to Notes, or Export. Every meeting
+5. **Use it.** Email this to me (opens Mail with the notes), Copy (Markdown), or Print. Save to Notes and Export are
+   planned. Every meeting
    stays in a Meetings list beside History, on the Mac.
 
 ## How it works
@@ -88,8 +90,9 @@ what to do next, without asking anyone?
 - **No technical words anywhere:** no "transcript chunking", no model names, no "Speaker 2" (it is "You", the person's
   name if it was said, or "Someone on the call").
 - **Large type, high contrast, generous click targets;** follows the Mac's text size and contrast settings.
-- **Hard to get wrong:** stopping asks nothing (it is never destructive); discarding a meeting asks first and can be
-  undone from the Meetings list; closing the window never loses a meeting.
+- **Hard to get wrong:** stopping asks nothing (it is never destructive); closing the window never loses a meeting.
+  Planned: discarding a meeting, asking first and undoable from the Meetings list (today a meeting can't be deleted
+  from the app).
 - **The obvious next step is a button:** "Email this to me" (one click, their own address filled in), "Copy", "Print".
 - **If something is wrong, say it plainly with what to do:** "I can't hear the microphone. Check it isn't muted."
 
@@ -99,9 +102,9 @@ what to do next, without asking anyone?
 - Action items only when someone committed; no invented owners or dates.
 - Starts in under half a second; stopping to summary under 10 seconds for an hour-long meeting.
 - An hour of meeting costs no fan noise and little battery (the Neural Engine does the work).
-- A quiet reminder when a call app starts using the microphone: "Record this meeting?" (one click, never automatic).
-- A visible recording indicator the whole time, and a one-line note in the window: recording others may need their
-  consent where you live.
+- Planned: a quiet reminder when a call app starts using the microphone: "Record this meeting?" (one click, never automatic).
+- A visible recording indicator the whole time. Planned: a one-line note in the window that recording others may need
+  their consent where you live.
 - Audio is not kept by default (an hour is about 30 MB); the transcript and summary are. A setting keeps audio for
   30 days, like dictations.
 

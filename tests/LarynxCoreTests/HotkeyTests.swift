@@ -105,3 +105,18 @@ private final class Probe {
     // A press handled without an event (tests, synthetic keys) has no lateness.
     #expect(Probe().hotkey.secondsSincePress() == nil)
 }
+
+/// Right Option let go while Left Option is still held: the generic Option flag stays on, but the right-hand bit
+/// (NX_DEVICERALTKEYMASK) goes off, so the talk key is up. Keyboards that set no left/right bits fall back to the
+/// generic flag.
+@Test func aRightHandKeyIsUpEvenWhileItsLeftTwinIsHeld() {
+    let option = CGEventFlags.maskAlternate.rawValue, command = CGEventFlags.maskCommand.rawValue
+    #expect(Hotkey.isPressed(.rightOption, flags: option | 0x40))
+    #expect(Hotkey.isPressed(.rightOption, flags: option | 0x20 | 0x40))
+    #expect(!Hotkey.isPressed(.rightOption, flags: option | 0x20))
+    #expect(!Hotkey.isPressed(.rightCommand, flags: command | 0x08))
+    #expect(Hotkey.isPressed(.rightCommand, flags: command | 0x10))
+    #expect(Hotkey.isPressed(.rightOption, flags: option))
+    #expect(!Hotkey.isPressed(.rightOption, flags: 0))
+    #expect(Hotkey.isPressed(.fn, flags: CGEventFlags.maskSecondaryFn.rawValue))
+}
