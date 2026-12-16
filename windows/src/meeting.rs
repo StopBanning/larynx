@@ -206,12 +206,12 @@ pub const ROOM: &str = "In the room";
 
 pub const ROOM_LEGEND: &str = "This meeting was recorded by one microphone that heard everyone, so the transcript does not say who said
 each line (every line is \"In the room\"). The person these notes are for was one of the people there. Work out names
-from how people address each other (\"Go ahead, Dana\") and use them when it is clear who said something; otherwise do
-not guess who said it. Give an action item an owner only when a name was said for it.";
+from how people address each other (someone called by name just before they speak) and use them when it is clear who
+said something; otherwise do not guess who said it. Use only names said in the transcript. Give an action item an owner only when a name was said for it.";
 
 pub const LEGEND: &str = "In the transcript, \"You\" is the person these notes are for. \"On the call\" (or \"Person 1\", \"Person 2\"...) are the
-other people; work out their names from how they are addressed (\"Go ahead, Dana\" means the next person to speak
-is Dana) and use the names.";
+other people; work out their names from how they are addressed (when someone says \"go ahead\" and a name, the
+next person to speak has that name) and use the names. Use only names said in the transcript.";
 
 fn schema() -> Value {
     let list =
@@ -974,7 +974,36 @@ pub fn numbers(text: &str) -> std::collections::HashSet<String> {
     out
 }
 
-/// The Mac's `verify()`: a line with a number nobody said is left out, an owner nobody named is dropped (the task
+/// Words that can come before "said" without naming anyone.
+const ANYONE: &[&str] = &["you", "he", "she", "they", "we", "it", "everyone", "everybody", "someone", "somebody",
+                          "nobody", "no", "one", "all", "both", "each"];
+
+/// Who a line credits, lowercased: "Person 2" or a capitalised word just before said, asked, agreed... The Mac's
+/// `credited` regex, `\b(Person \d+|[A-Z][a-z]+)\s+(said|...)\b`. The small model credits lines to speakers it was
+/// told about in the rules ("Person 1 said..." in a meeting where only you spoke).
+pub fn credited(text: &str) -> Vec<String> {
+    const VERBS: &[&str] = &["said", "says", "asked", "told", "agreed", "suggested", "wanted", "wants", "mentioned",
+                             "promised", "offered", "will", "would"];
+    let words: Vec<&str> = text.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+    let name = |w: &str| {
+        let mut c = w.chars();
+        c.next().is_some_and(|f| f.is_ascii_uppercase()) && c.clone().count() > 0 && c.all(|x| x.is_ascii_lowercase())
+    };
+    let mut out = Vec::new();
+    for i in 1..words.len() {
+        if !VERBS.contains(&words[i]) { continue; }
+        let w = words[i - 1];
+        if i >= 2 && words[i - 2] == "Person" && w.chars().all(|c| c.is_ascii_digit()) {
+            out.push(format!("person {w}"));
+        } else if name(w) {
+            out.push(w.to_lowercase());
+        }
+    }
+    out
+}
+
+/// The Mac's `verify()`: a line with a number nobody said, or credited to someone who never spoke and was never
+/// named, is left out, an owner nobody named is dropped (the task
 /// stays), a due date nobody said is dropped. A wrong name or figure in front of the reader is worse than a missing one.
 pub fn verify(mut n: Notes, meeting: &Meeting) -> Notes {
     let said = meeting
@@ -985,7 +1014,12 @@ pub fn verify(mut n: Notes, meeting: &Meeting) -> Notes {
         .join(" ")
         .to_lowercase();
     let said_numbers = numbers(&said);
-    let honest = |t: &str| numbers(&t.to_lowercase()).is_subset(&said_numbers);
+    let speakers: std::collections::HashSet<String> =
+        meeting.segments.iter().map(|s| s.speaker.to_lowercase()).collect();
+    let honest = |t: &str| {
+        numbers(&t.to_lowercase()).is_subset(&said_numbers)
+            && credited(t).iter().all(|who| speakers.contains(who) || ANYONE.contains(&who.as_str()) || said.contains(who.as_str()))
+    };
     let dedupe = |items: Vec<String>| {
         let mut seen = std::collections::HashSet::new();
         items
@@ -1487,6 +1521,23 @@ mod shared_cases {
 mod tests {
     use super::*;
     use std::cell::RefCell;
+
+    /// The rules every notes model reads carry no person's name of their own: the small model copied the example name
+    /// ("Dana") into the notes of a meeting where nobody was named. The Mac's `theNotesRulesNameNobody`.
+    #[test]
+    fn the_notes_rules_name_nobody() {
+        let allowed = ["You", "On", "Person", "English", "In", "Work", "Give"];
+        let mut names = Vec::new();
+        for rules in [INSTRUCTIONS, LEGEND, ROOM_LEGEND] {
+            for sentence in rules.split(['.', '\n', ':', ';']) {
+                let words: Vec<&str> = sentence.split(|c: char| !c.is_alphabetic()).filter(|w| !w.is_empty()).collect();
+                for w in words.iter().skip(1) {
+                    if w.starts_with(|c: char| c.is_uppercase()) && !allowed.contains(w) { names.push(*w); }
+                }
+            }
+        }
+        assert!(names.is_empty(), "name-like words in the notes rules: {names:?}");
+    }
 
     fn meeting() -> Meeting {
         let seg = |speaker: &str, start: f64, text: &str| Segment {
