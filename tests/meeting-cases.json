@@ -530,6 +530,94 @@
     ],
     "openQuestions": []
    }
+  },
+  {
+   "name": "a line credited to someone who never spoke is left out",
+   "segments": [
+    {
+     "speaker": "You",
+     "start": 0,
+     "end": 1.7,
+     "text": "Please send the report tomorrow."
+    }
+   ],
+   "notes": {
+    "title": "t",
+    "summary": [
+     "You asked for the report.",
+     "Person 1 said to send it tomorrow.",
+     "Dana said to send it tomorrow.",
+     "The report is due tomorrow."
+    ],
+    "decisions": [
+     "You asked for the report.",
+     "Person 1 said to send it tomorrow.",
+     "Dana said to send it tomorrow.",
+     "The report is due tomorrow."
+    ],
+    "actionItems": [],
+    "openQuestions": []
+   },
+   "expect": {
+    "title": "t",
+    "summary": [
+     "You asked for the report.",
+     "The report is due tomorrow."
+    ],
+    "decisions": [
+     "You asked for the report.",
+     "The report is due tomorrow."
+    ],
+    "actionItems": [],
+    "openQuestions": []
+   }
+  },
+  {
+   "name": "a line credited to someone in the meeting stays",
+   "segments": [
+    {
+     "speaker": "You",
+     "start": 0,
+     "end": 1,
+     "text": "Go ahead, Priya."
+    },
+    {
+     "speaker": "Person 1",
+     "start": 1,
+     "end": 3,
+     "text": "I'll send the report tomorrow."
+    }
+   ],
+   "notes": {
+    "title": "t",
+    "summary": [
+     "Priya said she would send the report tomorrow.",
+     "Person 1 said the report comes tomorrow.",
+     "You asked Priya to go ahead."
+    ],
+    "decisions": [
+     "Priya said she would send the report tomorrow.",
+     "Person 1 said the report comes tomorrow.",
+     "You asked Priya to go ahead."
+    ],
+    "actionItems": [],
+    "openQuestions": []
+   },
+   "expect": {
+    "title": "t",
+    "summary": [
+     "Priya said she would send the report tomorrow.",
+     "Person 1 said the report comes tomorrow.",
+     "You asked Priya to go ahead."
+    ],
+    "decisions": [
+     "Priya said she would send the report tomorrow.",
+     "Person 1 said the report comes tomorrow.",
+     "You asked Priya to go ahead."
+    ],
+    "actionItems": [],
+    "openQuestions": []
+   }
   }
  ],
  "prompt": [
@@ -556,7 +644,7 @@
      "text": "Thanks, Marcus."
     }
    ],
-   "system": "You write meeting notes for a busy person who was in the meeting and wants the result in plain English.\nRules:\n- Use only what was said in the transcript. Never add facts, numbers, names or dates that were not said.\n- Use people's names when they were said. \"You\" is the person these notes are for; write \"you\" for them.\n- The summary is three to five short sentences: what the meeting was about and what came of it.\n- A decision is something the people agreed on. Leave the list empty if nothing was decided.\n- An action item is a task someone said they or someone else would do. Give the owner and the due date only\n  when they were said; otherwise leave them empty. Never guess. A company's or presenter's own plans, told to\n  an audience (\"we will ship the new pods early next year\"), are not action items: they go in the summary.\n- If \"You\" mostly listened (a talk, a webcast, an earnings call, a lecture) and did not speak with the people on\n  the call, write the notes about what was said on the call. Leave out your side remarks unless they are about\n  what was said.\n- Open questions are things raised and left unanswered.\n- Short, clear sentences. No filler, no \"the speaker said\", no timestamps.\nIn the transcript, \"You\" is the person these notes are for. \"On the call\" (or \"Person 1\", \"Person 2\"...) are the\nother people; work out their names from how they are addressed (\"Go ahead, Dana\" means the next person to speak\nis Dana) and use the names.\nYou said 3% of the words in this meeting.\nNames said in this meeting: Dana, Marcus.\nWrite in plain words a 75-year-old would read without effort. Keep every number with its unit, exactly as said.",
+   "system": "You write meeting notes for a busy person who was in the meeting and wants the result in plain English.\nRules:\n- Use only what was said in the transcript. Never add facts, numbers, names or dates that were not said.\n- Use people's names when they were said. \"You\" is the person these notes are for; write \"you\" for them.\n- The summary is three to five short sentences: what the meeting was about and what came of it.\n- A decision is something the people agreed on. Leave the list empty if nothing was decided.\n- An action item is a task someone said they or someone else would do. Give the owner and the due date only\n  when they were said; otherwise leave them empty. Never guess. A company's or presenter's own plans, told to\n  an audience (\"we will ship the new pods early next year\"), are not action items: they go in the summary.\n- If \"You\" mostly listened (a talk, a webcast, an earnings call, a lecture) and did not speak with the people on\n  the call, write the notes about what was said on the call. Leave out your side remarks unless they are about\n  what was said.\n- Open questions are things raised and left unanswered.\n- Short, clear sentences. No filler, no \"the speaker said\", no timestamps.\nIn the transcript, \"You\" is the person these notes are for. \"On the call\" (or \"Person 1\", \"Person 2\"...) are the\nother people; work out their names from how they are addressed (when someone says \"go ahead\" and a name, the\nnext person to speak has that name) and use the names. Use only names said in the transcript.\nYou said 3% of the words in this meeting.\nNames said in this meeting: Dana, Marcus.\nWrite in plain words a 75-year-old would read without effort. Keep every number with its unit, exactly as said.",
    "transcript": "[00:00] You: Go ahead, Dana.\n[00:02] On the call: Our numbers for the quarter came in ahead of plan in every region we serve. Our numbers for the quarter came in ahead of plan in every region we serve. Our numbers for the quarter came in ahead of plan in every region we serve. Our numbers for the quarter came in ahead of plan in every region we serve. Our numbers for the quarter came in ahead of plan in every region we serve. Our numbers for the quarter came in ahead of plan in every region we serve. Our numbers for the quarter came in ahead of plan in every region we serve. Our numbers for the quarter came in ahead of plan in every region we serve. Our numbers for the quarter came in ahead of plan in every region we serve. Our numbers for the quarter came in ahead of plan in every region we serve. Our numbers for the quarter came in ahead of plan in every region we serve. Our numbers for the quarter came in ahead of plan in every region we serve.\n[03:20] You: Thanks, Marcus."
   },
   {
@@ -576,7 +664,7 @@
      "text": "Yes, today."
     }
    ],
-   "system": "You write meeting notes for a busy person who was in the meeting and wants the result in plain English.\nRules:\n- Use only what was said in the transcript. Never add facts, numbers, names or dates that were not said.\n- Use people's names when they were said. \"You\" is the person these notes are for; write \"you\" for them.\n- The summary is three to five short sentences: what the meeting was about and what came of it.\n- A decision is something the people agreed on. Leave the list empty if nothing was decided.\n- An action item is a task someone said they or someone else would do. Give the owner and the due date only\n  when they were said; otherwise leave them empty. Never guess. A company's or presenter's own plans, told to\n  an audience (\"we will ship the new pods early next year\"), are not action items: they go in the summary.\n- If \"You\" mostly listened (a talk, a webcast, an earnings call, a lecture) and did not speak with the people on\n  the call, write the notes about what was said on the call. Leave out your side remarks unless they are about\n  what was said.\n- Open questions are things raised and left unanswered.\n- Short, clear sentences. No filler, no \"the speaker said\", no timestamps.\nIn the transcript, \"You\" is the person these notes are for. \"On the call\" (or \"Person 1\", \"Person 2\"...) are the\nother people; work out their names from how they are addressed (\"Go ahead, Dana\" means the next person to speak\nis Dana) and use the names.\nWrite in plain words a 75-year-old would read without effort. Keep every number with its unit, exactly as said.",
+   "system": "You write meeting notes for a busy person who was in the meeting and wants the result in plain English.\nRules:\n- Use only what was said in the transcript. Never add facts, numbers, names or dates that were not said.\n- Use people's names when they were said. \"You\" is the person these notes are for; write \"you\" for them.\n- The summary is three to five short sentences: what the meeting was about and what came of it.\n- A decision is something the people agreed on. Leave the list empty if nothing was decided.\n- An action item is a task someone said they or someone else would do. Give the owner and the due date only\n  when they were said; otherwise leave them empty. Never guess. A company's or presenter's own plans, told to\n  an audience (\"we will ship the new pods early next year\"), are not action items: they go in the summary.\n- If \"You\" mostly listened (a talk, a webcast, an earnings call, a lecture) and did not speak with the people on\n  the call, write the notes about what was said on the call. Leave out your side remarks unless they are about\n  what was said.\n- Open questions are things raised and left unanswered.\n- Short, clear sentences. No filler, no \"the speaker said\", no timestamps.\nIn the transcript, \"You\" is the person these notes are for. \"On the call\" (or \"Person 1\", \"Person 2\"...) are the\nother people; work out their names from how they are addressed (when someone says \"go ahead\" and a name, the\nnext person to speak has that name) and use the names. Use only names said in the transcript.\nWrite in plain words a 75-year-old would read without effort. Keep every number with its unit, exactly as said.",
    "transcript": "[00:00] You: Can you send the invoice?\n[00:03] On the call: Yes, today."
   }
  ]

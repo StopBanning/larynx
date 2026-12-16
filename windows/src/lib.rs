@@ -79,7 +79,10 @@ pub fn model_dir(args: &Args) -> PathBuf {
     args.flag("model").map(PathBuf::from).unwrap_or_else(|| data_dir().join("models").join("parakeet-tdt-0.6b-v3-onnx"))
 }
 
-pub const MODEL_URL: &str = "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/main/";
+/// One commit of the model repository, the files Larynx was tested with (13 Dec 2026). Move it only after the tests
+/// pass on the new files.
+pub const MODEL_URL: &str =
+    "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/36f28a2de19134f6ff12d6fe9da639041b92ae7f/";
 pub const MODEL_FILES_INT8: &[&str] =
     &["nemo128.onnx", "vocab.txt", "config.json", "decoder_joint-model.int8.onnx", "encoder-model.int8.onnx"];
 
@@ -264,4 +267,19 @@ pub fn setup(args: &Args) -> Result<(), String> {
     })?;
     println!("model ready in {}", model_dir(args).display());
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The model is downloaded from someone else's repository. Following its `main` means a new upload there changes
+    /// what every new Windows user gets, untested (an upload on 16 Dec 2026 replaced the int8 files and the practice
+    /// box lost most of the sentence). The download names one commit instead.
+    #[test]
+    fn the_model_download_names_one_commit() {
+        let rev = MODEL_URL.trim_end_matches('/').rsplit('/').next().unwrap();
+        assert!(MODEL_URL.contains("/resolve/"), "{MODEL_URL}");
+        assert!(rev.len() == 40 && rev.chars().all(|c| c.is_ascii_hexdigit()), "not pinned to a commit: {MODEL_URL}");
+    }
 }

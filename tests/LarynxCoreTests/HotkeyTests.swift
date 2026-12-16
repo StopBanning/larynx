@@ -106,6 +106,22 @@ private final class Probe {
     #expect(Probe().hotkey.secondsSincePress() == nil)
 }
 
+/// The professional key is listened for while it is set, but it is not a talk key: the Talk Key menu and Settings
+/// start from the saved talk keys, so turning a talk key on or off never saves the professional key as one.
+@Test func theProfessionalKeyIsHeardButIsNoTalkKey() {
+    #expect(Hotkey.talkKeys(saved: "rightOption", fallback: [.fn]) == [.rightOption])
+    #expect(Hotkey.talkKeys(saved: "", fallback: [.fn]) == [.fn])
+    #expect(Hotkey.listening(talk: [.rightOption], professional: "rightCommand") == [.rightOption, .rightCommand])
+    #expect(Hotkey.listening(talk: [.rightOption, .rightCommand], professional: "rightCommand") == [.rightOption, .rightCommand])
+    #expect(Hotkey.listening(talk: [.rightOption], professional: "none") == [.rightOption])
+}
+
+@Test func turningATalkKeyOnOrOffKeepsAtLeastOne() {
+    #expect(Hotkey.toggled(.fn, in: [.rightOption]) == [.fn, .rightOption])
+    #expect(Hotkey.toggled(.fn, in: [.fn, .rightOption]) == [.rightOption])
+    #expect(Hotkey.toggled(.rightOption, in: [.rightOption]) == nil)
+}
+
 /// Right Option let go while Left Option is still held: the generic Option flag stays on, but the right-hand bit
 /// (NX_DEVICERALTKEYMASK) goes off, so the talk key is up. Keyboards that set no left/right bits fall back to the
 /// generic flag.

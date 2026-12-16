@@ -92,7 +92,7 @@ struct SettingsView: View {
 /// Window state that isn't a plain settings.json value (no SwiftUI macros: this builds with the command-line tools).
 @MainActor final class SettingsModel: ObservableObject {
     static let shared = SettingsModel()
-    @Published var keys = Set((activeHotkey?.keys ?? listenKeys).map(\.rawValue))
+    @Published var keys = Set(chosenTalkKeys().map(\.rawValue))
     @Published var login = SMAppService.mainApp.status == .enabled
     @Published var engineChoice = engine.rawValue
     @Published var refresh = 0  // bumped after a write so bindings re-read settings.json
@@ -113,7 +113,7 @@ private struct GeneralPane: View {
                             guard !next.isEmpty else { return }  // always keep one talk key
                             let ordered = Hotkey.Key.allCases.filter { next.contains($0.rawValue) }
                             guard (try? LarynxCore.Settings.shared.set(ordered.map(\.rawValue).joined(separator: ","), for: .keys)) != nil else { return }
-                            activeHotkey?.keys = ordered
+                            activeHotkey?.keys = withProfessionalKey(ordered)
                             model.keys = next
                         }))
                 }
@@ -216,7 +216,7 @@ private struct CleanupPane: View {
                     Text("Casual").tag("casual"); Text("Professional").tag("professional"); Text("Texting: lowercase, no final period").tag("texting")
                 }
                 Picker("Professional key", selection: setting(.professionalKey, apply: { _ in
-                    if let hotkey = activeHotkey { hotkey.keys = withProfessionalKey(hotkey.keys) }
+                    activeHotkey?.keys = withProfessionalKey(chosenTalkKeys())
                 })) {
                     Text("None").tag("none")
                     ForEach(Hotkey.Key.allCases, id: \.rawValue) { Text($0.label).tag($0.rawValue) }

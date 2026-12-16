@@ -61,8 +61,12 @@ func dictationStyle(key: Hotkey.Key?, settings: Settings = .shared) -> Style {
 
 /// The talk keys plus the professional key, which has to be one of them to be heard.
 func withProfessionalKey(_ keys: [Hotkey.Key], settings: Settings = .shared) -> [Hotkey.Key] {
-    guard let key = Hotkey.Key(rawValue: settings.string(.professionalKey)), !keys.contains(key) else { return keys }
-    return keys + [key]
+    Hotkey.listening(talk: keys, professional: settings.string(.professionalKey))
+}
+
+/// The talk keys as chosen, without the professional key the hotkey also listens for (menus and Settings show these).
+func chosenTalkKeys(settings: Settings = .shared) -> [Hotkey.Key] {
+    Hotkey.talkKeys(saved: settings.string(.keys), fallback: listenKeys)
 }
 
 @MainActor func runListen(keys: [Hotkey.Key]) async {
