@@ -149,6 +149,14 @@ More reading:
 Larynx was built by one person working with Claude Code. I dictate everything through it, including the work on
 Larynx itself.
 
+## Built on Larynx
+
+- **[Wilco](https://github.com/StopBanning/wilco)**: hands-free voice control for the Mac, for anyone who finds a
+  mouse and keyboard hard to use. It hears you through `larynx serve`, so speech becomes text on your Mac, then clicks,
+  types and scrolls for you. Free and MIT.
+
+Built something on Larynx? Open an issue and it can go here.
+
 ## License
 
 Larynx is MIT. The speech models download on first use and keep their own licenses:
