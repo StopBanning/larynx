@@ -115,7 +115,10 @@ and examples: [AGENTS.md](AGENTS.md).
 - `serve` has no partial text while you speak (the menu bar app shows a live preview); the result arrives on
   `stop` (about 50 ms for a short clip).
 - Mic recording through `serve` has been built but not yet tested live; file transcription is tested.
-- Apple Silicon and macOS 15 or later only.
+- Apple Silicon and macOS 15 or later only. On Windows, `larynx-cli.exe serve` speaks the same protocol for files
+  (`transcribe`, `status`, `warm`, `quit`); `start`, `stop` and `cancel` answer with an error for now, and `steps` is
+  empty. Its lines are ASCII, with anything else as `\u` escapes, so a host reading the pipe in any code page gets
+  the same text.
 
 ## History (the menu bar app only)
 

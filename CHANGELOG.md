@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Windows: `larynx-cli.exe serve`, the Mac's JSON-lines protocol for host apps, for files. Wilco's Windows port
+  already starts `serve` when `VD_LARYNX` names a Larynx that has it, so it hears through Larynx's speech model instead
+  of Windows' own recognizer. `transcribe`, `status`, `warm` and `quit` work; the microphone commands answer with an
+  error for now. It never writes history or changes the dictionary.
 - The last word is no longer cut off. A day of the after-release test (Dec 11-12) showed 0.3 s more audio changed 65
   of 209 dictations, most of them by adding the last word ("send it to the" became "send it to the team"; an example, not a real dictation). Audio from the
   microphone arrives in buffers a little after it is said, and Larynx stopped the moment the key came up. Now it waits

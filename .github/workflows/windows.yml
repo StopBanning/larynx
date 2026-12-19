@@ -92,6 +92,19 @@ jobs:
         run: |
           dist/larynx-cli.exe transcribe --model models/parakeet-int8 --provider cpu tests/fixtures/report.wav speech/short.wav 2>&1 | Tee-Object transcribe.txt
           if (-not (Select-String -Path transcribe.txt -Pattern "send the report tomorrow" -Quiet)) { throw "fixture not transcribed" }
+      - name: serve answers a WAV sent over stdin, the way Wilco's hear.py sends it
+        timeout-minutes: 10
+        run: |
+          $path = (Resolve-Path tests/fixtures/report.wav).Path
+          $req = @{ cmd = "transcribe"; path = $path; mode = "ai"; id = 1 } | ConvertTo-Json -Compress
+          $out = @($req, '{"cmd":"quit"}') | dist/larynx-cli.exe serve --model models/parakeet-int8 --provider cpu
+          if ($LASTEXITCODE -ne 0) { throw "larynx serve exited with $LASTEXITCODE" }
+          $out | Write-Host
+          $lines = @($out | ForEach-Object { $_ | ConvertFrom-Json })
+          if ($lines[0].event -ne "ready") { throw "serve did not start with ready" }
+          $reply = @($lines | Where-Object { $_.id -eq 1 })
+          if ($reply.Count -ne 1) { throw "expected exactly one line with id 1, got $($reply.Count)" }
+          if ($reply[0].text -cnotmatch '^Please send the report tomorrow\.$') { throw "unexpected text: $($reply[0].text)" }
       - name: Dictate into Notepad end to end (hold Right Ctrl, speak, let go)
         timeout-minutes: 10
         run: |
