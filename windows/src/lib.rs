@@ -80,9 +80,10 @@ pub fn model_dir(args: &Args) -> PathBuf {
 }
 
 /// One commit of the model repository, the files Larynx was tested with (13 Dec 2026). Move it only after the tests
-/// pass on the new files.
+/// pass on the new files. The model's owner rewrote its history around 18 Dec, so the commit first pinned here
+/// (36f28a2) is gone; 676e7dfc is the same day's commit in the rewritten history.
 pub const MODEL_URL: &str =
-    "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/36f28a2de19134f6ff12d6fe9da639041b92ae7f/";
+    "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/676e7dfc730a954fba4463b3c03611ab513fa273/";
 pub const MODEL_FILES_INT8: &[&str] =
     &["nemo128.onnx", "vocab.txt", "config.json", "decoder_joint-model.int8.onnx", "encoder-model.int8.onnx"];
 
