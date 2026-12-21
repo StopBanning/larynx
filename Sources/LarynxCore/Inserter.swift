@@ -17,26 +17,57 @@ public enum Inserter {
     /// Password fields turn on Secure Input, which blocks synthetic keystrokes.
     public static var secureInputActive: Bool { IsSecureEventInputEnabled() }
 
-    public static func paste(_ text: String, restoreAfter delay: TimeInterval = 0.5, restore: Bool = true) throws {
-        guard !text.isEmpty else { return }
+    /// How long the words stay on the clipboard when nobody sees the paste arrive, before the old clipboard comes back.
+    /// A busy app can act on the ⌘V late, and it pastes whatever is on the clipboard then: with the old clipboard back
+    /// after half a second (until 21 Dec), that was often the previous dictation instead of the new words.
+    public static let unseenPasteHold: TimeInterval = 5
+
+    /// Pastes `text` with a ⌘V. The old clipboard comes back after `delay`, or sooner when the caller sees the words
+    /// arrive and calls `giveBack()` on what this returns.
+    @discardableResult
+    public static func paste(_ text: String, restoreAfter delay: TimeInterval = unseenPasteHold, restore: Bool = true) throws -> Borrowed? {
+        guard !text.isEmpty else { return nil }
         guard isTrusted else { throw LarynxError.notTrusted }
         guard !secureInputActive else { throw LarynxError.secureInput }
 
-        let board = NSPasteboard.general
         let readStart = Date()
-        let saved: [[(NSPasteboard.PasteboardType, Data)]] = (board.pasteboardItems ?? []).map { item in
-            item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
-        }
+        let borrowed = Borrowed(writing: text, to: NSPasteboard.general)
         step("clipboard", since: readStart)
-        writeTransient(text, to: board)
-        let ourChange = board.changeCount
 
         if ProcessInfo.processInfo.environment["LARYNX_TEST_DROP_PASTE"] != "1" { sendCommandV() }  // tests: a paste that never arrives
         lastPasteSent = Date()
-        guard restore else { return }
+        guard restore else { return nil }
+        borrowed.giveBack(after: delay)
+        return borrowed
+    }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-            // Leave the clipboard alone if the user copied something new meanwhile.
+    /// The clipboard a paste borrowed: what was on it, kept so it can be given back once the paste is done with it.
+    public final class Borrowed: @unchecked Sendable {
+        let board: NSPasteboard
+        let saved: [[(NSPasteboard.PasteboardType, Data)]]
+        let ourChange: Int
+
+        /// Saves what's on `board`, then puts `text` there (marked transient, see writeTransient).
+        /// If the clipboard still holds an earlier paste's words (that paste not yet given back), what that paste saved
+        /// is what this one gives back, so the user's own clipboard is never replaced by a dictation.
+        public init(writing text: String, to board: NSPasteboard) {
+            self.board = board
+            if let earlier = Borrowed.latest, earlier.board == board, board.changeCount == earlier.ourChange {
+                saved = earlier.saved
+            } else {
+                saved = (board.pasteboardItems ?? []).map { item in
+                    item.types.compactMap { type in item.data(forType: type).map { (type, $0) } }
+                }
+            }
+            Inserter.writeTransient(text, to: board)
+            ourChange = board.changeCount
+            Borrowed.latest = self
+        }
+
+        nonisolated(unsafe) static weak var latest: Borrowed?
+
+        /// Puts the old clipboard back now, unless something new was copied since (or it was already given back).
+        public func giveBack() {
             guard board.changeCount == ourChange else { return }
             board.clearContents()
             let items = saved.map { pairs -> NSPasteboardItem in
@@ -45,7 +76,11 @@ public enum Inserter {
                 return item
             }
             if !items.isEmpty { board.writeObjects(items) }
-            lastRestore = Date()
+            Inserter.lastRestore = Date()
+        }
+
+        public func giveBack(after seconds: TimeInterval) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { self.giveBack() }
         }
     }
 
@@ -186,9 +221,10 @@ public enum Inserter {
                               keepsCapital: keepsCapital, isEnglish: { Vocabulary.isEnglish($0) })
         }
         step("read", since: start)
+        let borrowed: Borrowed?
         do {
             // When macOS can't say whether a text field has focus, paste anyway but keep the words on the clipboard.
-            try paste(text, restore: focus.editable == true)
+            borrowed = try paste(text, restore: focus.editable == true)
         }
         catch { copyOnly(text, concealed: privateField || secureInputActive); return .copied("\(error)") }
         guard focus.editable == true else { return .pastedAndCopied(Self.reasonCode(forRole: focus.role)) }
@@ -198,7 +234,7 @@ public enum Inserter {
         // Claude does right after a message is sent) is left alone, so text is never inserted twice.
         let app = target ?? NSWorkspace.shared.frontmostApplication
         switch await outcome(element, in: app, from: before, text: text, within: 0.6) {
-        case .changed: return .inserted
+        case .changed: borrowed?.giveBack(); return .inserted  // the app has taken the paste: the clipboard is done with
         // Can't tell (the app replaced the field, or it can't be read): never paste again, but leave the words on
         // the clipboard too, so a paste that missed is one ⌘V away instead of gone.
         case .unknown(let why): copyOnly(text, concealed: privateField || secureInputActive); return .pastedAndCopied("paste " + why)
@@ -282,8 +318,9 @@ public enum Inserter {
             if let now = focusedElement(in: app) {
                 if let value = value(of: now) {
                     if CFEqual(now, element) {
-                        if value != before { return .changed }
-                        result = .unchanged
+                        if arrived(text, in: value, before: before) { return .changed }
+                        // Changed, but not to the words (the app pasted something else): never insert them again.
+                        result = value == before ? .unchanged : .unknown("changed-not-the-words")
                     } else {
                         if !needle.isEmpty, value.contains(needle) { return .changed }
                         result = .unknown("field-replaced")
@@ -298,6 +335,18 @@ public enum Inserter {
             try? await Task.sleep(nanoseconds: 50_000_000)
         } while Date() < deadline
         return result
+    }
+
+    /// Whether a paste of `text` has arrived in a field that held `before` and now holds `value`: the field holds one
+    /// more copy of the words' start than it did. Any other change (the old clipboard pasted, the field emptied) is not
+    /// the words arriving. Runs of spaces, line breaks and non-breaking spaces count as one space, as editors change them.
+    public static func arrived(_ text: String, in value: String, before: String) -> Bool {
+        func flat(_ s: String) -> String {
+            s.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        }
+        let needle = String(flat(text).prefix(60))
+        guard !needle.isEmpty else { return value != before }
+        return flat(value).components(separatedBy: needle).count > flat(before).components(separatedBy: needle).count
     }
 
     /// Whether the field's text differs from `before` at some point within `seconds` (checked every 50 ms).
