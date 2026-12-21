@@ -2,6 +2,49 @@
 
 ## Unreleased
 
+## 0.9.0 (Dec 21, 2026): "Under load"
+
+Three weeks of daily dictation and a bug sweep of the whole project. Dictation holds up on a busy Mac: the first and
+last words are kept, a dead microphone recovers by itself, and an app that is slow to paste gets the words you just
+said. Meeting notes are written on the Mac unless you pick Claude, and long meetings use less memory and say when
+their audio can't be saved.
+Words said into a password field stay out of clipboard managers, the pill and screenshots.
+
+- **A late paste gets your new words, not the old clipboard.** Larynx pastes by putting your words on the clipboard,
+  pressing ⌘V and putting the old clipboard back. It put it back after half a second whether or not the app had
+  taken the paste, so a busy app that acted on the ⌘V later pasted the old clipboard, often the dictation before.
+  The words now stay on the clipboard until they are seen in the text field (or 5 s pass), and only the new words in
+  the field count as delivered. Two dictations close together give back the clipboard from before both.
+- **Words for a password field stay private.** When they can't be pasted and are left on the clipboard, they are
+  marked so clipboard managers skip them, and cleared after 30 s unless you copied something since. The pill shows
+  no live words for them, and it is left out of screenshots and screen recordings while you speak.
+- **Letting go of Right Option ends the dictation even with Left Option held.** The release was read as still
+  pressed, so the dictation never ended. The same goes for Right Command and Right Control.
+- **The professional key stays out of the talk keys.** It showed as a checked talk key in the menu and could be
+  saved as one; turning a talk key on or off in Settings also stopped the professional key until a restart.
+- **A dictionary entry that writes nothing is refused**, whether it comes from an agent (MCP) or from learning. An empty
+  replacement made a word vanish from every dictation.
+- **Meeting notes are written on the Mac unless you pick Claude.** Settings → Meetings has a "Notes written by"
+  picker (This Mac, or Claude); saving a Claude key picks Claude. `larynx meeting` uses the setting, and an unknown
+  `--summary` value is refused instead of sending the transcript to Claude.
+- **Meeting notes no longer credit lines to people who weren't there.** The notes rules used an example name that
+  the on-device model copied into notes ("Dana said..."); a line credited to someone who neither spoke nor was named
+  is now dropped.
+- **Meetings record from the microphone picked in Settings**, not always the system default.
+- **Meeting transcripts stay in order on a busy Mac.** Audio reached the transcriber in whatever order its tasks
+  ran, and pressing Stop during a 20-second step could write a line twice.
+- **Long meetings no longer hold all their audio in memory.** Audio already in the transcript is let go, and a
+  cut-off meeting is recovered a minute at a time.
+- **A meeting whose audio can't be saved says so.** On a full disk the recording window shows that the audio isn't
+  being saved (the live transcript carries on) and asks you to stop soon and free some space.
+- **"Write the notes again" no longer deletes transcript lines** that the echo filter took for the other side.
+- **Meeting notes give up on a rate-limited Claude after three tries** instead of "Writing your summary…" for good.
+- **An update waits while a meeting is being recorded**, as it already did for a dictation.
+- **The Homebrew formula builds** (Xcode 26, one build). It isn't published yet.
+- **Windows (beta):** the speech model downloads from the one tested version (a new upload on Dec 16 cut dictations
+  short on new installs); a stuck text cleanup no longer hangs every later dictation; the talk key no longer freezes
+  the app while a meeting is transcribed; a GPU that stops working falls back to the CPU; and Claude Code writes
+  meeting notes only once it is ticked in the tray menu.
 - The last word is no longer cut off. A day of the after-release test (Dec 11-12) showed 0.3 s more audio changed 65
   of 209 dictations, most of them by adding the last word ("send it to the" became "send it to the team"; an example, not a real dictation). Audio from the
   microphone arrives in buffers a little after it is said, and Larynx stopped the moment the key came up. Now it waits
