@@ -80,9 +80,11 @@ pub fn model_dir(args: &Args) -> PathBuf {
 }
 
 /// One commit of the model repository, the files Larynx was tested with (13 Dec 2026). Move it only after the tests
-/// pass on the new files.
+/// pass on the new files. The repository's history was rewritten after 16 Dec, which gave every commit a new id: the
+/// first pin (36f28a2) stopped existing. This one (676e7dfc, "Update model card and audio duration limit") is the
+/// last commit before the 16 Dec upload, with the same encoder (encoder-model.int8.onnx: 652,183,999 bytes, etag 6139d2fa).
 pub const MODEL_URL: &str =
-    "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/36f28a2de19134f6ff12d6fe9da639041b92ae7f/";
+    "https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx/resolve/676e7dfc730a954fba4463b3c03611ab513fa273/";
 pub const MODEL_FILES_INT8: &[&str] =
     &["nemo128.onnx", "vocab.txt", "config.json", "decoder_joint-model.int8.onnx", "encoder-model.int8.onnx"];
 
