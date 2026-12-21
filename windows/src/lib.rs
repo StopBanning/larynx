@@ -9,13 +9,16 @@
 //!   larynx meeting <you.wav> [them.wav]   transcribe a meeting (you, and the call), write its notes, save its page
 //!   larynx meeting-notes <meeting.json>   write the notes for a meeting already transcribed (--save keeps them)
 //!   larynx set-claude-key                 read the Anthropic API key from standard input into Credential Manager
+//!   larynx serve                          JSON lines on stdin and stdout for host apps, as on the Mac (docs/INTEGRATION.md)
 //!
-//! Common options: --model <dir>  --provider auto|cpu|directml  --fp32  --threads N
+//! Common options: --model <dir> (or --models-dir <dir>, the folder holding it)  --provider auto|cpu|directml  --fp32
+//! --threads N
 
 pub mod credential;
 pub mod meeting;
 pub mod report;
 mod room;
+mod serve;
 mod stream;
 mod text;
 mod wav;
@@ -46,7 +49,7 @@ impl Args {
             if let Some(name) = a.strip_prefix("--") {
                 let takes_value = matches!(
                     name,
-                    "model" | "provider" | "threads" | "feed" | "feed-call" | "log" | "key" | "out" | "mode" | "app" | "expect" | "reject" | "dir" | "claude" | "room" | "dpi"
+                    "model" | "models-dir" | "provider" | "threads" | "feed" | "feed-call" | "log" | "key" | "out" | "mode" | "app" | "expect" | "reject" | "dir" | "claude" | "room" | "dpi"
                 );
                 let value = if takes_value { it.next().unwrap_or_default() } else { "1".into() };
                 flags.insert(name.to_string(), value);
@@ -75,8 +78,13 @@ pub fn data_dir() -> PathBuf {
     PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".larynx")
 }
 
+/// `--model` is the model's own folder; `--models-dir` the folder it is in (the Mac's flag, for host apps).
 pub fn model_dir(args: &Args) -> PathBuf {
-    args.flag("model").map(PathBuf::from).unwrap_or_else(|| data_dir().join("models").join("parakeet-tdt-0.6b-v3-onnx"))
+    const NAME: &str = "parakeet-tdt-0.6b-v3-onnx";
+    args.flag("model")
+        .map(PathBuf::from)
+        .or_else(|| args.flag("models-dir").map(|d| PathBuf::from(d).join(NAME)))
+        .unwrap_or_else(|| data_dir().join("models").join(NAME))
 }
 
 /// One commit of the model repository, the files Larynx was tested with (13 Dec 2026). Move it only after the tests
@@ -109,6 +117,8 @@ pub fn entry(app: bool) {
         "transcribe" => bench::transcribe(&args),
         #[cfg(feature = "asr")]
         "bench" => bench::bench(&args),
+        #[cfg(feature = "asr")]
+        "serve" => serve::run(&args),
         #[cfg(all(windows, feature = "asr"))]
         "run" => win::app::run(&args),
         #[cfg(all(windows, feature = "asr"))]

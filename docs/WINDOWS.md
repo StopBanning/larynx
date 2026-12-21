@@ -133,7 +133,7 @@ and start `larynx.exe`; the first start downloads the model (about 670 MB) into 
 | W5 | History (same SQLite schema as `History.swift`), dictionary and snippets from `%APPDATA%\Larynx`, learning from fixes via UI Automation | port of `tests/history.py` |
 | W6 | Installer (MSIX or a signed zip), start at login, updates; code signing (W-c) | a signed build from CI |
 | W9 | ARM64 build (`ort` ships an `aarch64-pc-windows-msvc` DirectML build; Swift supports ARM64 Windows) | the CI matrix builds it |
-| W10 | `serve` JSON protocol (INTEGRATION.md) so Locust can drive it | `tests/protocol.py` passes against it |
+| W10 | `serve` JSON protocol (INTEGRATION.md) so Locust and Wilco can drive it. Done for files: `transcribe`, `status`, `warm`, `quit` (`windows/src/serve.rs`, with a CI step; not yet run). Still to do: the microphone (`start`, `stop`, `cancel`), per-stage `steps`, and `mcp` | `tests/protocol.py` passes against it |
 
 ## Open decisions
 

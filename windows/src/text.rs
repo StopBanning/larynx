@@ -73,7 +73,7 @@ pub fn find_library() -> Option<PathBuf> {
 }
 
 /// JSON with every non-ASCII character as a \u escape (only strings can hold them), so no code page can garble it.
-fn ascii_json(s: &str) -> String {
+pub(crate) fn ascii_json(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         if c.is_ascii() {
