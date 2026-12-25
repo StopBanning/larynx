@@ -32,7 +32,7 @@ This builds the newest Larynx release from source into `~/Applications` and open
 free command-line developer tools aren't installed, the script opens their installer for you. They need to be
 version 26 or newer (Swift 6.2); on older tools the script says so and how to update.
 
-A setup window then walks you through three permissions (Microphone, Input Monitoring and Accessibility) and a
+A setup window then walks you through three permissions (Microphone, Accessibility and Input Monitoring) and a
 quick microphone test. The speech model (about 600 MB) downloads once, on first launch.
 
 To update, run the same line again. On macOS 27 the installer makes a free signing certificate on your Mac the first
