@@ -295,6 +295,11 @@ public enum Inserter {
         return AXUIElementCopyAttributeValue(element, kAXValueAttribute as CFString, &v) == .success ? v as? String : nil
     }
 
+    /// Every question to another app is given up after a quarter of a second, unless it sets its own limit. macOS waits
+    /// 6 s by default, a limit set on an app doesn't carry over to its fields, and many of these questions are asked on
+    /// the main thread, where the talk key is heard. Called once at launch.
+    public static func limitWaits() { AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), 0.25) }
+
     enum FieldOutcome { case changed, unchanged, unknown(String) }
 
     /// The reason code for a paste sent without knowing a text field had focus.
@@ -547,7 +552,8 @@ public enum AccessibilityModes {
         release[pid]?.cancel()
         let work = DispatchWorkItem { AccessibilityModes.disable(pid: pid) }
         release[pid] = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + holdSeconds, execute: work)
+        // Not on the main thread: a hung app would hold the talk key while it is asked.
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + holdSeconds, execute: work)
         return justTurnedOn
     }
 

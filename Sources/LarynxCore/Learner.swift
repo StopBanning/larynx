@@ -17,6 +17,7 @@ public enum Learner {
         guard AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &value) == .success,
               let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
         let element = value as! AXUIElement
+        AXUIElementSetMessagingTimeout(element, 0.25)  // the app's own limit doesn't carry over to its elements
         var role: CFTypeRef?
         AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
         var subrole: CFTypeRef?
