@@ -734,8 +734,10 @@ fn load_engine(args: &Args, notes: &mut Vec<serde_json::Value>) -> Result<Engine
         let t = Instant::now();
         match Parakeet::load(&dir, p, !args.has("fp32"), threads) {
             Ok(m) => {
-                let (e, ms) = time(m);
-                notes.push(serde_json::json!({"event": "provider", "provider": p.name(), "load_ms": t.elapsed().as_secs_f64() * 1000.0, "probe_4s_ms": ms}));
+                // Nothing to compare it with, so one run to warm it up is enough.
+                let mut e = Engine::start(m);
+                let _ = e.transcribe_all(&probe);
+                notes.push(serde_json::json!({"event": "provider", "provider": p.name(), "load_ms": t.elapsed().as_secs_f64() * 1000.0}));
                 return Ok(e);
             }
             // --provider asked for this one: say why it failed.
