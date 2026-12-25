@@ -16,12 +16,22 @@ final class FirstRun {
     func showIfNeeded() {
         let model = FirstRunModel.shared
         model.refresh()
+        if UserDefaults.standard.bool(forKey: Self.reopenKey) {
+            UserDefaults.standard.removeObject(forKey: Self.reopenKey)
+            show()
+            return
+        }
         if model.allReady {
             if LarynxCore.Settings.shared.string(.onboarded) != "true" { try? LarynxCore.Settings.shared.set("true", for: .onboarded) }
             return
         }
         show()
     }
+
+    /// The next copy opens the setup window even if everything is ready, so a restart in the middle of setup carries on
+    /// where the person was instead of making the window vanish.
+    static func reopenAfterRestart() { UserDefaults.standard.set(true, forKey: reopenKey) }
+    private static let reopenKey = "reopenSetup"
 
     func show() {
         if window == nil {
@@ -214,12 +224,12 @@ struct FirstRunView: View {
                         AVCaptureDevice.requestAccess(for: .audio) { _ in }
                     } else { FirstRunModel.openPane("Privacy_Microphone") }
                 }
-                StepRow(done: model.inputMonitoring, title: "Input Monitoring",
-                        detail: "To notice your talk key in any app. Larynx only looks for that key; it never records what you type.",
-                        button: "Open Settings", hint: FirstRunView.staleHint) { Hotkey.requestListen(); FirstRunModel.openPane("Privacy_ListenEvent") }
                 StepRow(done: model.accessibility, title: "Accessibility",
                         detail: "To put your words where the cursor is and check they arrived. Password fields are never read or saved.",
                         button: "Open Settings", hint: FirstRunView.staleHint) { Inserter.requestTrust(); FirstRunModel.openPane("Privacy_Accessibility") }
+                StepRow(done: model.inputMonitoring, title: "Input Monitoring",
+                        detail: "To notice your talk key in any app. Larynx only looks for that key; it never records what you type. On macOS 27 Accessibility turns this on too, and Larynx may not be in the Input Monitoring list.",
+                        button: "Open Settings", hint: FirstRunView.staleHint) { Hotkey.requestListen(); FirstRunModel.openPane("Privacy_ListenEvent") }
             }
             if LarynxCore.Settings.shared.string(.onboarded) != "true" {
                 Section("Talk key") {

@@ -94,8 +94,15 @@ func warmCleanup() {
         Inserter.requestTrust()
         log("waiting for Accessibility: System Settings > Privacy & Security > Accessibility")
     }
+    var watch = PermissionWatch()
     while !Hotkey.canListen {
-        setStatus("Needs Input Monitoring permission")
+        setStatus(Inserter.isTrusted ? "Needs Input Monitoring permission" : "Needs Accessibility permission")
+        if inApp, watch.needsRestart(accessibility: Inserter.isTrusted, canListen: Hotkey.canListen) {
+            log("Accessibility was switched on but this copy still can't listen: restarting to pick it up")
+            FirstRun.reopenAfterRestart()
+            restartLarynx()
+            return
+        }
         try? await Task.sleep(nanoseconds: 1_000_000_000)
     }
     if inApp { Task { @MainActor in MeetingController.shared.recoverCutOff() } }

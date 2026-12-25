@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Setup no longer gets stuck waiting for Input Monitoring.** On macOS 27 switching on Accessibility covers Input
+  Monitoring too, and Larynx may never appear in that list, but the running copy kept being told no until it was
+  restarted by hand. Larynx now restarts itself once when Accessibility is switched on, and setup carries on. The
+  setup window asks for Accessibility first and says why the other list can be empty.
+
 ## 0.9.0 (Dec 21, 2026): "Under load"
 
 Three weeks of daily dictation and a bug sweep of the whole project. Dictation holds up on a busy Mac: the first and
