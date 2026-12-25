@@ -1,14 +1,14 @@
 name: macOS
 # Builds Larynx and runs the Swift test suite on macOS 26 (the Liquid Glass pill needs the macOS 26 SDK).
 # GitHub's macOS arm64 machines are often scarce: a run that waits too long for one is marked failed without running
-# anything (and emails the maintainer). So pushes that only change docs don't start a run, and a newer push cancels an older
+# anything (and emails the maintainer). So changes to docs, the site or the Windows app alone don't start a run, and a newer push cancels an older
 # run still waiting (a cancelled run sends no email).
 on:
   push:
     branches: [main]
-    paths-ignore: ['docs/**', '**/*.md', '!docs/SETTINGS.md', '.github/ISSUE_TEMPLATE/**']
+    paths-ignore: ['docs/**', '**/*.md', '!docs/SETTINGS.md', '.github/ISSUE_TEMPLATE/**', 'windows/**', 'site/**', '.github/workflows/windows.yml', '.github/workflows/portable.yml', '.github/workflows/pages.yml']
   pull_request:
-    paths-ignore: ['docs/**', '**/*.md', '!docs/SETTINGS.md', '.github/ISSUE_TEMPLATE/**']
+    paths-ignore: ['docs/**', '**/*.md', '!docs/SETTINGS.md', '.github/ISSUE_TEMPLATE/**', 'windows/**', 'site/**', '.github/workflows/windows.yml', '.github/workflows/portable.yml', '.github/workflows/pages.yml']
   workflow_dispatch:
 concurrency:
   group: macos-${{ github.ref }}
@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift --version
-      - run: swift build -c release
+      # The release build is compiled by the two install jobs below.
       - run: swift test
       - run: python3 tests/restart.py
   install:
