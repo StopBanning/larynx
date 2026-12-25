@@ -84,7 +84,6 @@ func warmCleanup() {
 }
 
 @MainActor func runListen(keys: [Hotkey.Key]) async {
-    _ = Loader.shared.task  // loads (the first time, downloads) while you answer the permission questions
     setStatus("Asking for permissions...")
     guard await requestMicrophone() else { setStatus("Microphone access refused"); log("microphone access was refused"); return }
     if !Hotkey.canListen {
