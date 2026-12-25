@@ -12,7 +12,11 @@
 //!
 //! Common options: --model <dir>  --provider auto|cpu|directml  --fp32  --threads N
 
+#[cfg_attr(not(all(windows, feature = "asr")), allow(dead_code))]
+mod awake;
 pub mod credential;
+#[cfg_attr(not(feature = "asr"), allow(dead_code))]
+mod mailbox;
 pub mod meeting;
 pub mod report;
 mod room;

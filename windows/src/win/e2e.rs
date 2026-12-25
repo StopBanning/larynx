@@ -447,6 +447,24 @@ pub fn run(args: &Args) -> Result<(), String> {
     let second = check.dictate("second", &mut failures);
     report.insert("second".into(), second);
 
+    // Two dictations with no pause between them: the key goes down again while the first is still being finished.
+    // The second press used to be ignored, and a third could lose its words.
+    let dictations = || log_events(&log).into_iter().filter(|e| e["event"] == "dictation").collect::<Vec<_>>();
+    let before = dictations().len();
+    for _ in 0..3 {
+        key(VK_RCONTROL, false);
+        std::thread::sleep(Duration::from_secs_f64(seconds + 0.3));
+        key(VK_RCONTROL, true);
+        std::thread::sleep(Duration::from_millis(60));
+    }
+    wait_for(60.0, || dictations().len() >= before + 3);
+    let heard: Vec<String> = dictations().iter().skip(before).map(|e| e["text"].as_str().unwrap_or_default().to_lowercase()).collect();
+    if heard.len() != 3 || !heard.iter().all(|t| expect.iter().all(|w| t.contains(w.as_str()))) {
+        failures.push(format!("three dictations back to back didn't all arrive: {heard:?}"));
+    }
+    report.insert("back_to_back".into(), heard.into());
+    std::thread::sleep(Duration::from_secs(3)); // the last paste is checked and the clipboard put back
+
     // Right Ctrl+C while holding: a shortcut, not a dictation. Nothing may be typed.
     let before = focus::window_text(edit).unwrap_or_default();
     key(VK_RCONTROL, false);

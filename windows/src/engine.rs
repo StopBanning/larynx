@@ -5,9 +5,10 @@
 //! audio after the last cut is sent, and the text is the segments joined in order.
 
 use crate::asr::{Parakeet, Timing};
+use crate::mailbox::{Mailbox, Ticket};
 use crate::stream::{self, Config, Cut, Segmenter, Word};
 use ort::session::RunOptions;
-use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::mpsc::{channel, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -19,7 +20,8 @@ enum Kind {
 }
 
 struct Job {
-    generation: u64,
+    /// The ticket of whoever asked (mailbox.rs).
+    ticket: u64,
     kind: Kind,
     cut: Cut,
     audio: Vec<f32>,
@@ -27,7 +29,6 @@ struct Job {
 }
 
 struct Done {
-    generation: u64,
     kind: Kind,
     /// The words kept for this piece, and where its cut starts (s).
     words: Result<(f32, Vec<Word>), String>,
@@ -36,8 +37,7 @@ struct Done {
 
 pub struct Engine {
     jobs: Sender<Job>,
-    done: Receiver<Done>,
-    generation: u64,
+    done: Mailbox<Done>,
     pub provider: &'static str,
     pub describe: String,
 }
@@ -45,7 +45,7 @@ pub struct Engine {
 impl Engine {
     pub fn start(mut model: Parakeet) -> Engine {
         let (jobs, job_rx) = channel::<Job>();
-        let (done_tx, done) = channel::<Done>();
+        let (done_tx, done) = channel::<(u64, Done)>();
         let provider = model.provider.name();
         let describe = model.describe();
         std::thread::Builder::new()
@@ -57,28 +57,25 @@ impl Engine {
                         Ok((tokens, timing)) => (Ok((start, stream::keep_inside(&tokens, &job.cut))), timing),
                         Err(e) => (Err(e), Timing::default()),
                     };
-                    if done_tx.send(Done { generation: job.generation, kind: job.kind, words, timing }).is_err() {
+                    if done_tx.send((job.ticket, Done { kind: job.kind, words, timing })).is_err() {
                         break;
                     }
                 }
             })
             .expect("speech thread");
-        Engine { jobs, done, generation: 0, provider, describe }
+        Engine { jobs, done: Mailbox::new(done), provider, describe }
     }
 
     /// Transcribes a whole recording at once (no streaming). For `transcribe` and the benchmark.
     pub fn transcribe_all(&mut self, audio: &[f32]) -> Result<(String, Timing), String> {
-        self.generation += 1;
+        let ticket = self.done.ticket();
         let cut = Cut { start: 0, end: audio.len(), ctx_start: 0, ctx_end: audio.len() };
         self.jobs
-            .send(Job { generation: self.generation, kind: Kind::Whole, cut, audio: audio.to_vec(), cancel: None })
+            .send(Job { ticket: ticket.id, kind: Kind::Whole, cut, audio: audio.to_vec(), cancel: None })
             .map_err(|e| e.to_string())?;
-        loop {
-            let d = self.done.recv().map_err(|e| e.to_string())?;
-            if d.generation == self.generation {
-                return d.words.map(|w| (stream::merge(&[w]), d.timing));
-            }
-        }
+        // No limit that a whole recording on a slow computer could meet.
+        let d = self.done.take(&ticket, Duration::from_secs(24 * 3600)).map_err(|e| e.to_string())?;
+        d.words.map(|w| (stream::merge(&[w]), d.timing))
     }
 }
 
@@ -98,7 +95,9 @@ pub struct Outcome {
 }
 
 pub struct Dictation {
-    generation: u64,
+    /// Taken with the first use of the engine, not at key-down: the engine may be busy with the last dictation or a
+    /// meeting then, and the recording must not wait for it.
+    ticket: Option<Ticket>,
     seg: Segmenter,
     parts: Vec<Option<(f32, Vec<Word>)>>,
     preview: Option<Arc<RunOptions>>,
@@ -111,11 +110,9 @@ pub struct Dictation {
 }
 
 impl Dictation {
-    pub fn new(engine: &mut Engine, audio: Arc<Mutex<Vec<f32>>>, cfg: Config) -> Self {
-        engine.generation += 1;
-        let generation = engine.generation;
+    pub fn new(audio: Arc<Mutex<Vec<f32>>>, cfg: Config) -> Self {
         Dictation {
-            generation,
+            ticket: None,
             seg: Segmenter::new(cfg),
             parts: Vec::new(),
             preview: None,
@@ -127,18 +124,16 @@ impl Dictation {
         }
     }
 
-    fn send(&mut self, engine: &Engine, kind: Kind, cut: Cut, cancel: Option<Arc<RunOptions>>) {
+    fn send(&mut self, engine: &mut Engine, kind: Kind, cut: Cut, cancel: Option<Arc<RunOptions>>) {
         let audio = {
             let a = self.audio.lock().unwrap();
             a[cut.ctx_start..cut.ctx_end.min(a.len())].to_vec()
         };
-        let _ = engine.jobs.send(Job { generation: self.generation, kind, cut, audio, cancel });
+        let ticket = self.ticket.get_or_insert_with(|| engine.done.ticket()).id;
+        let _ = engine.jobs.send(Job { ticket, kind, cut, audio, cancel });
     }
 
     fn take_done(&mut self, d: Done) {
-        if d.generation != self.generation {
-            return;
-        }
         match d.kind {
             Kind::Segment(i) => self.parts[i] = Some(d.words.unwrap_or_default()),
             Kind::Preview => {
@@ -153,7 +148,7 @@ impl Dictation {
 
     /// Call every 50-100 ms while recording. Returns the words so far, for the pill.
     pub fn tick(&mut self, engine: &mut Engine) -> String {
-        while let Ok(d) = engine.done.try_recv() {
+        while let Some(d) = self.ticket.as_ref().and_then(|t| engine.done.try_take(t).ok()) {
             self.take_done(d);
         }
         let len = self.audio.lock().unwrap().len();
@@ -201,8 +196,9 @@ impl Dictation {
         let mut final_words: Option<(f32, Vec<Word>)> = None;
         let mut final_timing = Timing::default();
         while final_words.is_none() || self.parts.iter().any(Option::is_none) {
-            match engine.done.recv_timeout(Duration::from_secs(30)) {
-                Ok(d) if d.generation == self.generation => {
+            let ticket = self.ticket.get_or_insert_with(|| engine.done.ticket());
+            match engine.done.take(ticket, Duration::from_secs(30)) {
+                Ok(d) => {
                     if let Kind::Final = d.kind {
                         final_timing = d.timing;
                         final_words = Some(d.words?);
@@ -210,7 +206,6 @@ impl Dictation {
                         self.take_done(d);
                     }
                 }
-                Ok(_) => {}
                 Err(RecvTimeoutError::Timeout) => return Err("speech took over 30 s".into()),
                 Err(e) => return Err(e.to_string()),
             }
@@ -228,7 +223,7 @@ impl Dictation {
         })
     }
 
-    /// Throws the dictation away (cancelled): stops the preview; late results are ignored by generation.
+    /// Throws the dictation away (cancelled): stops the preview; late results are dropped with its ticket.
     pub fn cancel(mut self) {
         if let Some(p) = self.preview.take() {
             let _ = p.terminate();

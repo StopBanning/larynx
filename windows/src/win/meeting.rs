@@ -5,12 +5,13 @@
 //! What the person sees is one small window that always says what is happening, in large type: "Recording · 12:04"
 //! with a red dot and a Stop button, then "Writing your summary…", then the notes open by themselves.
 
+use crate::awake::AwakeClock;
 use crate::engine::Engine;
 use super::glass;
 use crate::meeting::{self, Meeting};
 use std::io::Write;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use windows::core::{w, PCWSTR};
@@ -134,15 +135,16 @@ impl Recording {
                             .ok()
                     };
                     let (mut you_file, mut call_file) = (open("you"), open("call"));
-                    let began = Instant::now();
+                    let mut clock = AwakeClock::new(Instant::now());
                     let mut written = [0usize; 2];
                     loop {
                         let done = stop.load(Ordering::SeqCst);
+                        let recorded = clock.tick(Instant::now()).as_secs_f64();
                         for (n, (side, buf, file)) in [("you", &you, &mut you_file), ("call", &call, &mut call_file)].into_iter().enumerate() {
                             let mut chunk = std::mem::take(&mut *buf.lock().unwrap());
                             // A side more than a second behind the clock lost its device for a while: silence for
                             // the gap, so what is said after it stays in step with the other side.
-                            let due = (began.elapsed().as_secs_f64() * RATE as f64) as usize;
+                            let due = (recorded * RATE as f64) as usize;
                             if written[n] + chunk.len() + (RATE as usize) < due {
                                 let gap = due - (RATE as usize) / 4 - written[n] - chunk.len();
                                 let mut padded = vec![0.0f32; gap];
@@ -162,7 +164,13 @@ impl Recording {
                         if done {
                             break;
                         }
-                        std::thread::sleep(Duration::from_secs(1));
+                        // Once a second, but Stop is noticed at once: the window waits for this thread.
+                        for _ in 0..50 {
+                            if stop.load(Ordering::SeqCst) {
+                                break;
+                            }
+                            std::thread::sleep(Duration::from_millis(20));
+                        }
                     }
                 })
                 .map_err(|e| e.to_string())?
@@ -244,7 +252,7 @@ fn loopback(out: &Arc<Mutex<Vec<f32>>>, stop: &AtomicBool, problem: &Mutex<Optio
         *problem.lock().unwrap() = None;
         let opened = crate::win::audio::default_id(&devices, eRender);
         let mut checked = Instant::now();
-        let began = Instant::now();
+        let mut clock = AwakeClock::new(Instant::now());
         let mut written: u64 = 0;
         while !stop.load(Ordering::SeqCst) {
             std::thread::sleep(Duration::from_millis(10));
@@ -275,7 +283,7 @@ fn loopback(out: &Arc<Mutex<Vec<f32>>>, stop: &AtomicBool, problem: &Mutex<Optio
                 out.lock().unwrap().extend_from_slice(&samples);
             }
             // Nothing playing: fill the gap up to 150 ms behind the clock (packets may still be on their way).
-            let due = (began.elapsed().as_secs_f64() * RATE as f64) as u64;
+            let due = (clock.tick(Instant::now()).as_secs_f64() * RATE as f64) as u64;
             if due > written + 2_400 {
                 let gap = (due - written - 2_400) as usize;
                 out.lock().unwrap().extend(std::iter::repeat_n(0.0f32, gap));
@@ -304,15 +312,20 @@ pub struct Outcome {
 
 /// After Stop (or after a restart, for a recording that was interrupted): transcribe both tracks, write the notes,
 /// save the meeting and its page, and clear the audio. The transcript is saved even when the notes can't be written.
-pub fn finish(info: &Started, engine: &Arc<Mutex<Engine>>, email: &str) -> Outcome {
+/// `dictating` counts the dictations that need the engine: they go first, between two pieces of the meeting.
+pub fn finish(info: &Started, engine: &Arc<Mutex<Engine>>, dictating: &AtomicUsize, email: &str) -> Outcome {
     let dir = spool_dir();
     let you = read_track(&dir.join(format!("{}-you.f32", info.id)));
     let call = read_track(&dir.join(format!("{}-call.f32", info.id)));
     let has_call = call.iter().any(|x| x.abs() > 0.003);
-    let segments = {
-        let mut engine = engine.lock().unwrap();
-        crate::bench::meeting_transcript(&mut engine, &you, has_call.then_some(call.as_slice()))
+    let mut transcribe = |piece: &[f32]| {
+        while dictating.load(Ordering::SeqCst) > 0 {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let mut engine = engine.lock().unwrap_or_else(|e| e.into_inner());
+        engine.transcribe_all(piece).map(|(text, _)| text)
     };
+    let segments = crate::bench::meeting_transcript(&mut transcribe, &you, has_call.then_some(call.as_slice()));
     let segments = match segments {
         Ok(s) => meeting::remove_echo(s),
         Err(e) => return Outcome {

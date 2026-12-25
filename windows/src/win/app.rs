@@ -4,6 +4,8 @@
 //!   listening --key up--> finishing (on a worker thread: last piece of speech, cleanup, paste, check)
 //!   listening --another key / a tap--> cancelled
 //!
+//! A new dictation can start while the last one is still finishing.
+//!
 //! The UI thread only ever does quick things (ticks every 33 ms, repaints), so the pill keeps moving while the
 //! worker waits on the model or the target app.
 
@@ -23,6 +25,7 @@ use crate::{data_dir, model_dir, wav, Args};
 use std::cell::RefCell;
 use std::io::Write;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -76,8 +79,26 @@ impl Log {
     }
 }
 
+/// Held from key-down until a dictation's words are out of the speech engine. A meeting being transcribed waits for it
+/// between two pieces, so a dictation isn't held up for the length of the meeting.
+struct Dictating(Arc<AtomicUsize>);
+
+impl Dictating {
+    fn new(count: &Arc<AtomicUsize>) -> Self {
+        count.fetch_add(1, Ordering::SeqCst);
+        Dictating(count.clone())
+    }
+}
+
+impl Drop for Dictating {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 struct Listening {
     dictation: Dictation,
+    busy: Dictating,
     started: Instant,
     target: Option<Target>,
     mode: &'static str,
@@ -86,7 +107,6 @@ struct Listening {
 enum Phase {
     Idle,
     Listening(Box<Listening>),
-    Finishing,
 }
 
 struct Finished {
@@ -106,6 +126,7 @@ struct Finished {
 
 struct FinishJob {
     dictation: Dictation,
+    busy: Dictating,
     key_up: Instant,
     target: Option<Target>,
     mode: &'static str,
@@ -122,7 +143,11 @@ struct App {
     finisher: Option<Sender<FinishJob>>,
     finished: Receiver<Finished>,
     finished_tx: Sender<Finished>,
+    ready: Receiver<Loaded>,
     phase: Phase,
+    /// Dictations let go of whose words haven't been delivered yet.
+    finishing: usize,
+    dictating: Arc<AtomicUsize>,
     log: Log,
     log_path: PathBuf,
     key_name: &'static str,
@@ -158,6 +183,11 @@ fn with_app(f: impl FnOnce(&mut App)) {
     });
 }
 
+/// Asks the app something. For what must not run while the app is borrowed: anything with a message loop of its own.
+fn ask_app<T>(f: impl FnOnce(&mut App) -> T) -> Option<T> {
+    APP.with(|a| a.try_borrow_mut().ok().and_then(|mut a| a.as_mut().map(f)))
+}
+
 fn is_taskbar_created(msg: u32) -> bool {
     let mut hit = false;
     APP.with(|a| {
@@ -179,6 +209,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
         }),
         SHOW_WELCOME => with_app(|a| a.show_welcome()),
         FINISHED => with_app(|a| a.on_finished()),
+        READY => with_app(|a| {
+            while let Ok(result) = a.ready.try_recv() {
+                a.on_ready(result);
+            }
+        }),
         MEETING_DONE => with_app(|a| a.on_meeting_done()),
         WM_APP_REPORTED => with_app(|a| a.log.write(serde_json::json!({"event": "report_saved", "ok": wparam.0 == 1}))),
         WM_TIMER if wparam.0 == MEETING_TICK => with_app(|a| a.on_meeting_tick()),
@@ -187,14 +222,18 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPA
             unsafe {
                 let _ = KillTimer(Some(a.hwnd), HIDE);
             }
-            if matches!(a.phase, Phase::Idle) {
+            if matches!(a.phase, Phase::Idle) && a.finishing == 0 {
                 a.pill.hide();
             }
         }),
         tray::CALLBACK => {
             let event = (lparam.0 & 0xFFFF) as u32;
             if event == WM_RBUTTONUP {
-                with_app(|a| a.show_menu());
+                // The menu runs a message loop until it closes, and the messages that arrive meanwhile (a dictation
+                // finished, the model ready, the talk key) come back here: with the app borrowed they were dropped.
+                if let Some((hwnd, lines, meeting, key)) = ask_app(|a| a.menu()) {
+                    tray::menu(hwnd, &lines, &meeting, key);
+                }
             } else if event == WM_LBUTTONUP {
                 with_app(|a| a.show_welcome());
             }
@@ -279,13 +318,13 @@ impl App {
         self.tray.set(&format!("Larynx: downloading the speech model, {pct}%"), false);
     }
 
-    fn show_menu(&self) {
+    fn menu(&self) -> (HWND, Vec<String>, tray::MeetingMenu, u32) {
         let meeting = tray::MeetingMenu {
             recording: self.meeting.is_some(),
             busy: self.meeting_busy,
             can_retry: meet::latest_without_notes().is_some(),
         };
-        self.tray.menu(self.hwnd, &self.status_lines(), &meeting, self.talk_key);
+        (self.hwnd, self.status_lines(), meeting, self.talk_key)
     }
 
     fn show(&mut self, show: Show) {
@@ -309,7 +348,7 @@ impl App {
     }
 
     fn start_meeting(&mut self) {
-        if !matches!(self.phase, Phase::Idle) {
+        if !matches!(self.phase, Phase::Idle) || self.finishing > 0 {
             self.log.write(serde_json::json!({"event": "meeting_start_ignored", "why": "a dictation is in progress"}));
             return;
         }
@@ -410,11 +449,11 @@ impl App {
     fn finish_in_background(&mut self, info: meet::Started) {
         let Some(engine) = self.engine.clone() else { return };
         self.meeting_busy = true;
-        let (tx, hwnd_raw) = (self.meeting_tx.clone(), self.hwnd.0 as isize);
+        let (tx, hwnd_raw, dictating) = (self.meeting_tx.clone(), self.hwnd.0 as isize, self.dictating.clone());
         std::thread::Builder::new()
             .name("larynx-meeting-finish".into())
             .spawn(move || {
-                let outcome = meet::finish(&info, &engine, &crate::meeting_email());
+                let outcome = meet::finish(&info, &engine, &dictating, &crate::meeting_email());
                 let _ = tx.send(outcome);
                 unsafe {
                     let _ = PostMessageW(Some(HWND(hwnd_raw as *mut _)), MEETING_DONE, WPARAM(0), LPARAM(0));
@@ -475,33 +514,22 @@ impl App {
         if !matches!(self.phase, Phase::Idle) || self.meeting.is_some() {
             return; // the microphone belongs to the meeting while one is recording
         }
-        let Some(engine) = self.engine.clone() else {
+        if self.engine.is_none() {
             let status = self.status.clone();
             self.pill.update(|s| s.mode = Mode::Problem(status));
             self.pill.show_at(None, None);
             self.schedule_hide(2500);
             return;
-        };
-        // The speech engine is busy while a stopped meeting is transcribed (minutes, for a long one). Waiting for it
-        // here would freeze the tray, the pill and the panel until it was done: say so and come back instead.
-        let mut speech = match engine.try_lock() {
-            Ok(e) => e,
-            Err(std::sync::TryLockError::Poisoned(e)) => e.into_inner(),
-            Err(std::sync::TryLockError::WouldBlock) => {
-                self.log.write(serde_json::json!({"event": "key_down_busy", "why": "a meeting is being transcribed"}));
-                self.pill.update(|s| s.mode = Mode::Problem("Finishing your meeting's transcript. Try again in a moment.".into()));
-                self.pill.show_at(None, None);
-                self.schedule_hide(2500);
-                return;
-            }
-        };
+        }
+        // The engine may be busy with the last dictation or a piece of a meeting. The recording starts regardless, and
+        // the words catch up (Dictation takes the engine only when it needs it).
+        let busy = Dictating::new(&self.dictating);
         let target = focus::current();
         let exe = target.and_then(|t| focus::exe_path(t.pid)).unwrap_or_default();
         let mode = text::mode_for_exe(&exe);
         let app_name = std::path::Path::new(&exe).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
         let buffer = self.recorder.begin();
-        let dictation = Dictation::new(&mut speech, buffer, Config::default());
-        drop(speech);
+        let dictation = Dictation::new(buffer, Config::default());
         self.log.write(serde_json::json!({"event": "key_down", "app": app_name, "mode": mode, "since_key_ms": at.elapsed().as_secs_f64() * 1000.0}));
         // Above the caret when the app reports one, else above the focused field, else above the taskbar.
         let anchor = target.and_then(|t| t.caret).or_else(|| Uia::new().and_then(|u| u.focused().bounds));
@@ -516,7 +544,7 @@ impl App {
             let _ = KillTimer(Some(self.hwnd), HIDE);
             SetTimer(Some(self.hwnd), TICK, 33, None);
         }
-        self.phase = Phase::Listening(Box::new(Listening { dictation, started: at, target, mode }));
+        self.phase = Phase::Listening(Box::new(Listening { dictation, busy, started: at, target, mode }));
     }
 
     fn on_tick(&mut self) {
@@ -541,7 +569,7 @@ impl App {
                     }
                 });
             }
-            Phase::Finishing => self.pill.repaint(),
+            Phase::Idle if self.finishing > 0 => self.pill.repaint(),
             Phase::Idle => unsafe {
                 let _ = KillTimer(Some(self.hwnd), TICK);
             },
@@ -550,6 +578,7 @@ impl App {
 
     fn stop(&mut self, at: Instant) {
         let Phase::Listening(l) = std::mem::replace(&mut self.phase, Phase::Idle) else { return };
+        let l = *l;
         self.recorder.end();
         let held = at.duration_since(l.started);
         if held < Duration::from_millis(250) {
@@ -561,9 +590,9 @@ impl App {
         }
         self.log.write(serde_json::json!({"event": "key_up", "held_s": held.as_secs_f64()}));
         self.pill.update(|s| s.mode = Mode::Thinking);
-        self.phase = Phase::Finishing;
         if let Some(tx) = &self.finisher {
-            let _ = tx.send(FinishJob { dictation: l.dictation, key_up: at, target: l.target, mode: l.mode, seconds: held.as_secs_f32() });
+            self.finishing += 1;
+            let _ = tx.send(FinishJob { dictation: l.dictation, busy: l.busy, key_up: at, target: l.target, mode: l.mode, seconds: held.as_secs_f32() });
         }
     }
 
@@ -584,7 +613,7 @@ impl App {
 
     fn on_finished(&mut self) {
         while let Ok(f) = self.finished.try_recv() {
-            self.phase = Phase::Idle;
+            self.finishing = self.finishing.saturating_sub(1);
             let total = f.asr_ms + f.clean_ms + f.paste_sent_ms;
             self.log.write(serde_json::json!({
                 "event": "dictation", "raw": f.raw, "text": f.text, "delivery": f.delivery, "error": f.error,
@@ -607,8 +636,11 @@ impl App {
                 (None, Delivery::PastedAndCopied(_)) => (Mode::Done(format!("{}  (also on the clipboard)", f.text)), 1500),
                 (None, Delivery::Copied(why)) => (Mode::Problem(format!("Copied, press Ctrl+V ({why})")), 3000),
             };
-            self.pill.update(|s| s.mode = mode);
-            self.schedule_hide(hold);
+            // The pill belongs to whichever dictation is newest: one being spoken, or one still finishing.
+            if matches!(self.phase, Phase::Idle) && self.finishing == 0 {
+                self.pill.update(|s| s.mode = mode);
+                self.schedule_hide(hold);
+            }
         }
     }
 
@@ -660,6 +692,7 @@ fn start_finisher(engine: Arc<Mutex<Engine>>, cleanup: Option<Cleanup>, out: Sen
             let uia = Uia::new();
             for job in rx {
                 let outcome = job.dictation.finish(&mut engine.lock().unwrap());
+                drop(job.busy);
                 let asr_ms = job.key_up.elapsed().as_secs_f64() * 1000.0;
                 let mut f = Finished {
                     raw: String::new(),
@@ -839,6 +872,7 @@ pub fn run(args: &Args) -> Result<(), String> {
 
     let (finished_tx, finished) = channel();
     let (meeting_tx, meeting_done) = channel();
+    let (ready_tx, ready_rx) = channel::<Loaded>();
     let panel = Panel::create(hwnd).ok();
     if let Some(p) = &panel {
         log.write(serde_json::json!({"event": "panel_look", "glass": p.look.glass, "rounded": p.look.rounded, "build": super::glass::build()}));
@@ -854,7 +888,10 @@ pub fn run(args: &Args) -> Result<(), String> {
         finisher: None,
         finished,
         finished_tx,
+        ready: ready_rx,
         phase: Phase::Idle,
+        finishing: 0,
+        dictating: Arc::new(AtomicUsize::new(0)),
         log,
         log_path: log_path.clone(),
         key_name: hotkey::key_name(vk),
@@ -886,7 +923,6 @@ pub fn run(args: &Args) -> Result<(), String> {
     }
 
     // Load the model and the cleanup library off the UI thread; the tray says so meanwhile.
-    let (ready_tx, ready_rx) = channel::<Loaded>();
     {
         let flags = args.flags.clone();
         std::thread::spawn(move || {
@@ -927,12 +963,6 @@ pub fn run(args: &Args) -> Result<(), String> {
     let mut msg = MSG::default();
     unsafe {
         while GetMessageW(&mut msg, None, 0, 0).as_bool() {
-            if msg.message == READY {
-                if let Ok(result) = ready_rx.try_recv() {
-                    with_app(|a| a.on_ready(result));
-                }
-                continue;
-            }
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
