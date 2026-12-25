@@ -18,7 +18,6 @@ public final class Recorder: @unchecked Sendable {
         commonFormat: .pcmFormatFloat32, sampleRate: Recorder.sampleRate, channels: 1, interleaved: false)!
 
     public private(set) var isRecording = false
-    private var lastLevel: Float = 0
     /// How long the microphone stays open after a dictation (seconds; 0 closes it at once). A warm microphone starts
     /// instantly and includes `preRoll` from just before the press; a cold one takes 150-300 ms, enough to lose the
     /// first syllable. While warm, audio only passes through a short ring in memory (`preRoll` + `maxCatchUp`) and is
@@ -43,10 +42,17 @@ public final class Recorder: @unchecked Sendable {
     /// The host time (mach ticks) the microphone's audio has reached: the end of the last buffer that came in.
     private var heardUpTo: UInt64 = 0
 
-    /// Loudness of the most recent buffer (RMS, 0...1; speech is usually 0.01-0.3). Drives the pill's waveform.
+    /// How the microphone's sound comes in: through this pipe, in pieces of about 10 ms. A tap (the fallback) hands
+    /// over 100 ms at a time, so the last word sat waiting for its lump to fill after the key came up (Dec 24).
+    private var pipe: LarynxMicPipe?
+    /// The pipe gave no sound once: taps only, until Larynx restarts.
+    private var tapOnly = false
+    private var heardAnything = false
+
+    /// Loudness of the last 100 ms (RMS, 0...1; speech is usually 0.01-0.3). Drives the pill's waveform.
     public var level: Float {
         lock.lock(); defer { lock.unlock() }
-        return isRecording ? lastLevel : 0
+        return isRecording ? Recorder.rms(Array(samples.suffix(Int(Recorder.sampleRate / 10)))) : 0
     }
 
     public init() { watch() }
@@ -61,8 +67,7 @@ public final class Recorder: @unchecked Sendable {
 
     /// A new engine in place of one the hardware changed under.
     private func freshEngine() {
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        close()
         engine = AVAudioEngine()
         lock.withLock { stale = false }
         watch()
@@ -134,15 +139,53 @@ public final class Recorder: @unchecked Sendable {
         converter = AVAudioConverter(from: format, to: target)
         var started: Error?
         let raised = LarynxCatch {
-            input.removeTap(onBus: 0)  // a warm engine the system stopped (device change) may still hold the old tap
-            input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, when in
-                self?.append(buffer, at: when)
+            close()  // a warm engine the system stopped (device change) may still hold the old tap or pipe
+            if !tapOnly, let pipe = LarynxMicPipe(format: format, deliver: { [weak self] piece, host in
+                self?.append(piece, endingBy: host == 0 ? 0 : host + Recorder.hostTicks(piece))
+            }) {
+                self.pipe = pipe
+                engine.attach(pipe.node)
+                engine.connect(input, to: pipe.node, format: format)
+            } else {
+                input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, when in
+                    self?.append(buffer, endingBy: when.isHostTimeValid ? when.hostTime + Recorder.hostTicks(buffer) : 0)
+                }
             }
             engine.prepare()
             do { try engine.start() } catch { started = error }
         }
+        if raised != nil || started != nil, pipe != nil { tapOnly = true }  // the second try uses a tap
         if let raised { throw raised }
         if let started { throw started }
+        if let pipe { checkSoon(pipe) }
+    }
+
+    private static func hostTicks(_ buffer: AVAudioPCMBuffer) -> UInt64 {
+        AVAudioTime.hostTime(forSeconds: Double(buffer.frameLength) / buffer.format.sampleRate)
+    }
+
+    /// A pipe that has given nothing at all a second after the microphone opened is swapped for a tap, mid-dictation.
+    private func checkSoon(_ opened: LarynxMicPipe) {
+        lock.withLock { heardAnything = false }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self, self.pipe === opened, self.engine.isRunning, !self.lock.withLock({ self.heardAnything }) else { return }
+            self.tapOnly = true
+            self.freshEngine()
+            var problem = "no sound in small pieces; using a tap until the next restart"
+            do { try self.open() } catch { problem += " (\(error.localizedDescription))" }
+            self.lastStartProblem = problem
+        }
+    }
+
+    /// Stops the engine and lets go of its tap or pipe. Never while holding `lock`: the pipe's last piece needs it.
+    private func close() {
+        engine.inputNode.removeTap(onBus: 0)
+        engine.stop()
+        guard let pipe else { return }
+        self.pipe = nil
+        pipe.close()
+        if pipe.dropped > 0 { lastStartProblem = "\(pipe.dropped) pieces of sound were lost: Larynx was over 10 s behind" }
+        if pipe.node.engine === engine { engine.detach(pipe.node) }
     }
 
     /// The key was let go: the recording will be collected shortly (by `stopAfterTail`). A press before that starts
@@ -171,17 +214,14 @@ public final class Recorder: @unchecked Sendable {
     }
 
     private func coolDownNow() {
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        close()
         lock.withLock { ring.removeAll() }
     }
 
     /// Closes the microphone now (unless a dictation started meanwhile).
     public func coolDown() {
         guard !isRecording, engine.isRunning else { return }
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        lock.withLock { ring.removeAll() }
+        coolDownNow()
     }
 
     /// Stops at key-up, unless the last word is still being spoken: then keeps recording until it goes quiet, for at
@@ -255,6 +295,8 @@ public final class Recorder: @unchecked Sendable {
     }
 
     /// Tests only: recording without a microphone, and samples arriving as if from one.
+    var heardUpToForTest: UInt64 { lock.withLock { heardUpTo } }
+    func beginForTest(format: AVAudioFormat) { converter = AVAudioConverter(from: format, to: target); beginForTest() }
     func beginForTest() { lock.withLock { isRecording = true } }
     func appendForTest(_ more: [Float]) { lock.withLock { samples.append(contentsOf: more) } }
     func heardForTest(upTo host: UInt64) { lock.withLock { heardUpTo = host } }
@@ -278,11 +320,11 @@ public final class Recorder: @unchecked Sendable {
         return Double(samples.count) / Recorder.sampleRate
     }
 
-    private func append(_ buffer: AVAudioPCMBuffer, at when: AVAudioTime? = nil) {
-        if let when, when.isHostTimeValid, buffer.format.sampleRate > 0 {
-            let end = when.hostTime + AVAudioTime.hostTime(forSeconds: Double(buffer.frameLength) / buffer.format.sampleRate)
-            lock.withLock { heardUpTo = end }
-        }
+    /// `end` is the host time of the last sample. Never taken to be later than now, and 0 (the hardware gave none)
+    /// counts as now: the wait at key-up trusts it, and a time in the future would cut the last word.
+    func append(_ buffer: AVAudioPCMBuffer, endingBy end: UInt64) {
+        let now = mach_absolute_time()
+        let heard = end == 0 ? now : min(end, now)
         guard let converter else { return }
         let ratio = target.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 64
@@ -297,10 +339,10 @@ public final class Recorder: @unchecked Sendable {
         }
         guard error == nil, let channel = out.floatChannelData else { return }
         let chunk = UnsafeBufferPointer(start: channel[0], count: Int(out.frameLength))
-        var sum: Float = 0
-        for x in chunk { sum += x * x }
-        let rms = chunk.isEmpty ? 0 : (sum / Float(chunk.count)).squareRoot()
         lock.lock()
+        // Together with the samples, not before them: the wait at key-up must not end while they are being converted.
+        heardUpTo = heard
+        heardAnything = true
         if isRecording {
             samples.append(contentsOf: chunk)
         } else {
@@ -309,7 +351,6 @@ public final class Recorder: @unchecked Sendable {
             let keep = Int(Recorder.sampleRate * (Recorder.preRoll + Recorder.maxCatchUp))
             if ring.count > keep { ring.removeFirst(ring.count - keep) }
         }
-        lastLevel = rms
         lock.unlock()
     }
 }
