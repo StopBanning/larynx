@@ -164,12 +164,16 @@ impl Recording {
                         if done {
                             break;
                         }
-                        // Once a second, but Stop is noticed at once: the window waits for this thread.
-                        for _ in 0..50 {
-                            if stop.load(Ordering::SeqCst) {
+                        // Once a second, but Stop is noticed at once: the window waits for this thread. By the clock and
+                        // not by counting naps, which run long: the two sides are lined up again on this beat after a
+                        // device drops out, and a longer one let short echoes of the call through as yours.
+                        let next = Instant::now() + Duration::from_secs(1);
+                        while !stop.load(Ordering::SeqCst) {
+                            let left = next.saturating_duration_since(Instant::now());
+                            if left.is_zero() {
                                 break;
                             }
-                            std::thread::sleep(Duration::from_millis(20));
+                            std::thread::sleep(left.min(Duration::from_millis(20)));
                         }
                     }
                 })
