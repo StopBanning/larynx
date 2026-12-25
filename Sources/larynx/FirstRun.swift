@@ -11,6 +11,7 @@ import SwiftUI
 final class FirstRun {
     static let shared = FirstRun()
     private var window: NSWindow?
+    private var onClose: WindowClose?
 
     /// At launch: open the window if setup isn't finished; otherwise remember it is, so it never pops up again.
     func showIfNeeded() {
@@ -31,6 +32,8 @@ final class FirstRun {
             w.isReleasedWhenClosed = false
             w.contentView = NSHostingView(rootView: FirstRunView())
             w.center()
+            // The meter keeps the microphone on, so it stops however the window closes, not only from Done.
+            onClose = WindowClose(w) { FirstRunModel.shared.stop() }
             window = w
         }
         FirstRunModel.shared.start()
@@ -38,7 +41,7 @@ final class FirstRun {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    func close() { FirstRunModel.shared.stop(); window?.close() }
+    func close() { window?.close() }
 }
 
 @MainActor
