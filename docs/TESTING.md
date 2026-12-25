@@ -18,7 +18,7 @@ of each.
 | `python3 tests/site.py` | The landing page (`site/`, built by `scripts/make-site.py`): its numbers match this README and BENCHMARKS, the first load stays under 300 KB, and every link into the repo works | 9/9 (Nov 13) |
 | `python3 tests/restart.py` | The update restart (`scripts/restart-app.sh --check`, on a made-up log and data folder) waits during a dictation, hands-free and a meeting recording, and goes ahead once Larynx is quiet | 6/6 (Dec 14) |
 | `python3 tests/install.py` | The installer into an empty home folder, signed ad hoc as on someone else's Mac: the bundle, its signature, icon and resources, the binary runs, no data left behind; then the uninstall leaves that home clean. Also runs in CI on a clean Mac | 11/11 (Nov 13) |
-| CI `portable.yml` | The text engine builds and passes its tests on Windows and Linux; Parakeet runs on a Windows CPU | pass |
+| CI `portable.yml` | The text engine builds and passes its tests on Windows and Linux | pass |
 | CI `windows.yml` | The Windows prototype (`windows/`): the cleanup cases through `larynx-text.exe`, then hold Right Ctrl in Notepad, speak (a recording played in real time), let go, and the cleaned words arrive with the focus and the clipboard unchanged; latency and streaming accuracy on synthetic speech | pass |
 
 Spoken-suite detail (Parakeet Ultra, AI rewrite on where it would run, Nov 11):

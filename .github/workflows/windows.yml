@@ -2,7 +2,9 @@ name: windows
 # Larynx for Windows (windows/): builds the app, checks the Swift cleanup through the same process the app runs,
 # measures the speech model on CPU and DirectML, and dictates into Notepad end to end on the runner's desktop.
 on:
+  # A pull request runs it once, not again for the push to its branch.
   push:
+    branches: [main]
     paths: ['windows/**', 'Sources/LarynxText/**', 'ci/**', 'tests/cases.json', 'tests/meeting-cases.json', 'tests/meetings/**', 'tests/fixtures/**', '.github/workflows/windows.yml']
   pull_request:
     paths: ['windows/**', 'Sources/LarynxText/**', 'ci/**', 'tests/cases.json', 'tests/meeting-cases.json', 'tests/meetings/**', 'tests/fixtures/**', '.github/workflows/windows.yml']
@@ -12,6 +14,10 @@ on:
         description: "Publish this build as the Windows beta (a pre-release with a fixed download link), if every test passes. main only."
         type: boolean
         default: false
+# A newer push cancels an older run. Never on main or a hand-started run: one of those publishes the beta.
+concurrency:
+  group: windows-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
