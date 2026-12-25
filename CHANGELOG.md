@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Closing the setup window with its red button turns its microphone test off.** Only Done did. After the red button
+  the level meter kept the microphone open, with macOS's orange dot on, until Larynx quit. The meter never recorded
+  or kept anything.
+
 ## 0.9.0 (Dec 21, 2026): "Under load"
 
 Three weeks of daily dictation and a bug sweep of the whole project. Dictation holds up on a busy Mac: the first and
