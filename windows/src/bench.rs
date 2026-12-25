@@ -106,7 +106,7 @@ pub fn stream_once(engine: &mut Engine, audio: &[f32], preview: bool) -> Result<
         let (buffer, stop, samples) = (buffer.clone(), stop.clone(), audio.to_vec());
         std::thread::spawn(move || feed_realtime(&samples, &buffer, &stop))
     };
-    let mut d = Dictation::new(engine, buffer.clone(), Config::default());
+    let mut d = Dictation::new(buffer.clone(), Config::default());
     d.live_preview = preview;
     while !feeder.is_finished() {
         d.tick(engine);
@@ -116,12 +116,15 @@ pub fn stream_once(engine: &mut Engine, audio: &[f32], preview: bool) -> Result<
     d.finish(engine)
 }
 
+/// Transcribes one piece of a meeting. The app takes the engine for each piece, so a dictation can come in between.
+pub type Transcribe<'a> = dyn FnMut(&[f32]) -> Result<String, String> + 'a;
+
 /// Turns one meeting track into lines: split at pauses, each piece transcribed. `speaker` labels every line.
-pub fn transcribe_track(engine: &mut Engine, samples: &[f32], speaker: &str) -> Result<Vec<crate::meeting::Segment>, String> {
+pub fn transcribe_track(transcribe: &mut Transcribe, samples: &[f32], speaker: &str) -> Result<Vec<crate::meeting::Segment>, String> {
     let rate = wav::RATE as f64;
     let mut out = Vec::new();
     for (a, b) in crate::meeting::utterances(samples, 25.0) {
-        let (text, _) = engine.transcribe_all(&samples[a..b])?;
+        let text = transcribe(&samples[a..b])?;
         let text = text.trim().to_string();
         if text.chars().any(char::is_alphanumeric) {
             out.push(crate::meeting::Segment { speaker: speaker.into(), start: a as f64 / rate, end: b as f64 / rate, text });
@@ -132,10 +135,10 @@ pub fn transcribe_track(engine: &mut Engine, samples: &[f32], speaker: &str) -> 
 
 /// Both tracks into one transcript, in time order. With no call audio (a laptop on the desk recording a meeting held
 /// on another computer, or people in a room), the microphone hears everyone, so its lines are "In the room", not "You".
-pub fn meeting_transcript(engine: &mut Engine, you: &[f32], call: Option<&[f32]>) -> Result<Vec<crate::meeting::Segment>, String> {
-    let mut segments = transcribe_track(engine, you, if call.is_some() { "You" } else { crate::meeting::ROOM })?;
+pub fn meeting_transcript(transcribe: &mut Transcribe, you: &[f32], call: Option<&[f32]>) -> Result<Vec<crate::meeting::Segment>, String> {
+    let mut segments = transcribe_track(transcribe, you, if call.is_some() { "You" } else { crate::meeting::ROOM })?;
     if let Some(call) = call {
-        segments.extend(transcribe_track(engine, call, "On the call")?);
+        segments.extend(transcribe_track(transcribe, call, "On the call")?);
     }
     segments.sort_by(|a, b| a.start.partial_cmp(&b.start).unwrap_or(std::cmp::Ordering::Equal));
     Ok(segments)
@@ -152,7 +155,7 @@ pub fn meeting(args: &Args) -> Result<(), String> {
     };
     let (mut engine, load_ms) = load_engine(args, provider(args)?)?;
     let t = Instant::now();
-    let segments = meeting_transcript(&mut engine, &you, call.as_deref())?;
+    let segments = meeting_transcript(&mut |piece| engine.transcribe_all(piece).map(|(text, _)| text), &you, call.as_deref())?;
     let transcribe_ms = t.elapsed().as_secs_f64() * 1000.0;
     let duration = you.len().max(call.as_ref().map_or(0, |c| c.len())) as f64 / wav::RATE as f64;
     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0);

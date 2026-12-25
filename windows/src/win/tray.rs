@@ -130,54 +130,55 @@ impl Tray {
             let _ = Shell_NotifyIconW(NIM_MODIFY, &self.data);
         }
     }
+}
 
-    pub fn menu(&self, hwnd: HWND, lines: &[String], meeting: &MeetingMenu, talk_key: u32) {
-        unsafe {
-            let Ok(menu) = CreatePopupMenu() else { return };
-            for line in lines {
-                let w: Vec<u16> = line.encode_utf16().chain(std::iter::once(0)).collect();
-                let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, windows::core::PCWSTR(w.as_ptr()));
-            }
-            let _ = AppendMenuW(menu, MF_STRING, ID_WELCOME, windows::core::w!("How to use Larynx"));
-            if let Ok(keys) = CreatePopupMenu() {
-                for (i, vk) in super::hotkey::CHOICES.iter().enumerate() {
-                    let name: Vec<u16> = super::hotkey::key_name(*vk).encode_utf16().chain(std::iter::once(0)).collect();
-                    let flags = if *vk == talk_key { MF_STRING | MF_CHECKED } else { MF_STRING };
-                    let _ = AppendMenuW(keys, flags, ID_KEY + i, windows::core::PCWSTR(name.as_ptr()));
-                }
-                let _ = AppendMenuW(menu, MF_POPUP, keys.0 as usize, windows::core::w!("Talk key"));
-            }
-            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-            let start = if meeting.recording { windows::core::w!("Stop recording this meeting") } else { windows::core::w!("Start recording this meeting") };
-            let _ = AppendMenuW(menu, if meeting.busy { MF_STRING | MF_GRAYED } else { MF_STRING }, ID_MEETING, start);
-            let _ = AppendMenuW(menu, MF_STRING, ID_MEETINGS, windows::core::w!("Your meetings"));
-            if meeting.can_retry && !meeting.busy && !meeting.recording {
-                let _ = AppendMenuW(menu, MF_STRING, ID_MEETING_RETRY, windows::core::w!("Write the summary again"));
-            }
-            // Only when Claude Code is installed; unticked until the person picks it (nothing is sent before that).
-            if crate::meeting::claude_code_path().is_some() {
-                let picked = crate::meeting::picked(&crate::meeting::claude_code_choice_file());
-                let flags = if picked { MF_STRING | MF_CHECKED } else { MF_STRING };
-                let _ = AppendMenuW(menu, flags, ID_CLAUDE_CODE, windows::core::w!("Meeting notes by Claude Code"));
-            }
-            let _ = AppendMenuW(menu, MF_STRING, ID_CLAUDE_KEY, windows::core::w!("Set Claude key…"));
-            let _ = AppendMenuW(menu, MF_STRING, ID_GEMINI_KEY, windows::core::w!("Set Gemini key…"));
-            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-            let startup = if super::startup::is_on() { MF_STRING | MF_CHECKED } else { MF_STRING };
-            let _ = AppendMenuW(menu, startup, ID_STARTUP, windows::core::w!("Start Larynx with Windows"));
-            let _ = AppendMenuW(menu, MF_STRING, ID_COPY_LAST, windows::core::w!("Copy last dictation"));
-            let _ = AppendMenuW(menu, MF_STRING, ID_OPEN_LOGS, windows::core::w!("Open Larynx folder"));
-            let _ = AppendMenuW(menu, MF_STRING, ID_REPORT, windows::core::w!("Send a report…"));
-            let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
-            let _ = AppendMenuW(menu, MF_STRING, ID_QUIT, windows::core::w!("Quit Larynx"));
-            let mut p = POINT::default();
-            let _ = GetCursorPos(&mut p);
-            // A tray menu needs its owner in front, or it won't close when you click elsewhere. This is the one
-            // place Larynx takes focus, and only because you clicked its icon.
-            let _ = SetForegroundWindow(hwnd);
-            let _ = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, p.x, p.y, None, hwnd, None);
-            let _ = DestroyMenu(menu);
+/// The tray icon's menu. Doesn't return until it closes, and other messages are handled meanwhile.
+pub fn menu(hwnd: HWND, lines: &[String], meeting: &MeetingMenu, talk_key: u32) {
+    unsafe {
+        let Ok(menu) = CreatePopupMenu() else { return };
+        for line in lines {
+            let w: Vec<u16> = line.encode_utf16().chain(std::iter::once(0)).collect();
+            let _ = AppendMenuW(menu, MF_STRING | MF_GRAYED, 0, windows::core::PCWSTR(w.as_ptr()));
         }
+        let _ = AppendMenuW(menu, MF_STRING, ID_WELCOME, windows::core::w!("How to use Larynx"));
+        if let Ok(keys) = CreatePopupMenu() {
+            for (i, vk) in super::hotkey::CHOICES.iter().enumerate() {
+                let name: Vec<u16> = super::hotkey::key_name(*vk).encode_utf16().chain(std::iter::once(0)).collect();
+                let flags = if *vk == talk_key { MF_STRING | MF_CHECKED } else { MF_STRING };
+                let _ = AppendMenuW(keys, flags, ID_KEY + i, windows::core::PCWSTR(name.as_ptr()));
+            }
+            let _ = AppendMenuW(menu, MF_POPUP, keys.0 as usize, windows::core::w!("Talk key"));
+        }
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+        let start = if meeting.recording { windows::core::w!("Stop recording this meeting") } else { windows::core::w!("Start recording this meeting") };
+        let _ = AppendMenuW(menu, if meeting.busy { MF_STRING | MF_GRAYED } else { MF_STRING }, ID_MEETING, start);
+        let _ = AppendMenuW(menu, MF_STRING, ID_MEETINGS, windows::core::w!("Your meetings"));
+        if meeting.can_retry && !meeting.busy && !meeting.recording {
+            let _ = AppendMenuW(menu, MF_STRING, ID_MEETING_RETRY, windows::core::w!("Write the summary again"));
+        }
+        // Only when Claude Code is installed; unticked until the person picks it (nothing is sent before that).
+        if crate::meeting::claude_code_path().is_some() {
+            let picked = crate::meeting::picked(&crate::meeting::claude_code_choice_file());
+            let flags = if picked { MF_STRING | MF_CHECKED } else { MF_STRING };
+            let _ = AppendMenuW(menu, flags, ID_CLAUDE_CODE, windows::core::w!("Meeting notes by Claude Code"));
+        }
+        let _ = AppendMenuW(menu, MF_STRING, ID_CLAUDE_KEY, windows::core::w!("Set Claude key…"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_GEMINI_KEY, windows::core::w!("Set Gemini key…"));
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+        let startup = if super::startup::is_on() { MF_STRING | MF_CHECKED } else { MF_STRING };
+        let _ = AppendMenuW(menu, startup, ID_STARTUP, windows::core::w!("Start Larynx with Windows"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_COPY_LAST, windows::core::w!("Copy last dictation"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_OPEN_LOGS, windows::core::w!("Open Larynx folder"));
+        let _ = AppendMenuW(menu, MF_STRING, ID_REPORT, windows::core::w!("Send a report…"));
+        let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
+        let _ = AppendMenuW(menu, MF_STRING, ID_QUIT, windows::core::w!("Quit Larynx"));
+        let mut p = POINT::default();
+        let _ = GetCursorPos(&mut p);
+        // A tray menu needs its owner in front, or it won't close when you click elsewhere. This is the one
+        // place Larynx takes focus, and only because you clicked its icon.
+        let _ = SetForegroundWindow(hwnd);
+        let _ = TrackPopupMenu(menu, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN, p.x, p.y, None, hwnd, None);
+        let _ = DestroyMenu(menu);
     }
 }
 

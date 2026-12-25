@@ -4,6 +4,7 @@
 //! clipboard comes back afterwards unless something else was copied meanwhile.
 
 use super::focus::{self, Target, Uia};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use windows::core::w;
 use windows::Win32::Foundation::{HANDLE, HGLOBAL, HWND};
@@ -162,6 +163,35 @@ pub fn copy_concealed(text: &str) {
     });
 }
 
+/// The clipboard from before the last paste, waiting to be put back, and the clipboard's number since that paste.
+static GIVE_BACK: Mutex<Option<(u32, Vec<(u32, Vec<u8>)>)>> = Mutex::new(None);
+
+/// What to put back after the next paste. When the last dictation's words are still on the clipboard, that is what was
+/// there before them.
+fn clipboard_to_give_back() -> Vec<(u32, Vec<u8>)> {
+    let waiting = GIVE_BACK.lock().unwrap_or_else(|e| e.into_inner()).take();
+    match waiting {
+        Some((number, saved)) if number == unsafe { GetClipboardSequenceNumber() } => saved,
+        _ => save_clipboard(),
+    }
+}
+
+/// Puts the clipboard back in half a second, unless something else has used it since.
+fn give_back_soon(number: u32, saved: Vec<(u32, Vec<u8>)>) {
+    *GIVE_BACK.lock().unwrap_or_else(|e| e.into_inner()) = Some((number, saved));
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(500));
+        let mut waiting = GIVE_BACK.lock().unwrap_or_else(|e| e.into_inner());
+        if waiting.as_ref().is_some_and(|(n, _)| *n == number) {
+            if let Some((_, saved)) = waiting.take() {
+                if unsafe { GetClipboardSequenceNumber() } == number {
+                    restore_clipboard(&saved);
+                }
+            }
+        }
+    });
+}
+
 fn key(vk: VIRTUAL_KEY, up: bool) -> INPUT {
     let scan = unsafe { MapVirtualKeyW(vk.0 as u32, MAPVK_VK_TO_VSC) } as u16;
     INPUT {
@@ -180,9 +210,11 @@ fn unicode(unit: u16, up: bool) -> INPUT {
     INPUT { r#type: INPUT_KEYBOARD, Anonymous: INPUT_0 { ki: KEYBDINPUT { wVk: VIRTUAL_KEY(0), wScan: unit, dwFlags: flags, time: 0, dwExtraInfo: OURS } } }
 }
 
-/// Releases modifiers the user may still be holding (so Ctrl+V isn't Ctrl+Shift+V), then sends Ctrl+V.
+/// Releases modifiers the user may still be holding (so Ctrl+V isn't Ctrl+Shift+V), then sends Ctrl+V. The talk key is
+/// one of them when the next dictation has already begun. A key Windows doesn't use goes first: Alt let go with nothing
+/// pressed since would open the app's menu, and the paste would go there.
 fn send_paste() {
-    let mut inputs = Vec::new();
+    let mut inputs = vec![key(VIRTUAL_KEY(0xE8), false), key(VIRTUAL_KEY(0xE8), true)];
     for vk in [VK_LSHIFT, VK_RSHIFT, VK_LMENU, VK_RMENU, VK_LWIN, VK_RWIN, VK_RCONTROL] {
         if unsafe { GetAsyncKeyState(vk.0 as i32) } < 0 {
             inputs.push(key(vk, true));
@@ -325,7 +357,7 @@ pub fn deliver(text: &str, target: Option<Target>, uia: &Option<Uia>) -> Report 
         return report(Delivery::Copied(format!("no text field has focus ({})", field.map(|f| f.kind).unwrap_or_default())), None, None);
     }
     let before = read(uia, hwnd).map(|r| r.0);
-    let saved = save_clipboard();
+    let saved = clipboard_to_give_back();
     if !set_clipboard(text, true) {
         return report(Delivery::Copied("the clipboard is busy".into()), None, None);
     }
@@ -334,14 +366,6 @@ pub fn deliver(text: &str, target: Option<Target>, uia: &Option<Uia>) -> Report 
         send_paste();
     }
     let sent = Instant::now();
-    let restore = |saved: Vec<(u32, Vec<u8>)>| {
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(500));
-            if unsafe { GetClipboardSequenceNumber() } == ours {
-                restore_clipboard(&saved);
-            }
-        });
-    };
     let Some(before) = before else {
         // Can't read the field: the paste was sent; keep the words on the clipboard too, one Ctrl+V away.
         copy_only(text);
@@ -350,7 +374,7 @@ pub fn deliver(text: &str, target: Option<Target>, uia: &Option<Uia>) -> Report 
     let mut seen = None;
     match outcome(uia, hwnd, &before, text, 0.6, &mut seen) {
         Outcome::Changed => {
-            restore(saved);
+            give_back_soon(ours, saved);
             return report(Delivery::Inserted, Some(sent), seen);
         }
         Outcome::Unknown(why) => {
