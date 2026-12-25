@@ -464,6 +464,9 @@ pub fn run(args: &Args) -> Result<(), String> {
     }
     report.insert("back_to_back".into(), heard.into());
     std::thread::sleep(Duration::from_secs(3)); // the last paste is checked and the clipboard put back
+    if clipboard_text().as_deref() != Some("clipboard before dictation") {
+        failures.push("the clipboard from before was not put back after three dictations back to back".into());
+    }
 
     // Right Ctrl+C while holding: a shortcut, not a dictation. Nothing may be typed.
     let before = focus::window_text(edit).unwrap_or_default();
