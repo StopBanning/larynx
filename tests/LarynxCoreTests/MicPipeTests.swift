@@ -89,15 +89,20 @@ private final class Heard: @unchecked Sendable {
 /// A reader that falls over 10 s behind loses the newest sound, counted, and never writes over what is waiting.
 @Test func aFullPipeCountsWhatItLost() throws {
     let heard = Heard()
-    let gate = DispatchSemaphore(value: 0)
+    let holding = DispatchSemaphore(value: 0), gate = DispatchSemaphore(value: 0)
     let pipe = try #require(LarynxMicPipe(format: mic) { piece, host in
-        if heard.lock.withLock({ heard.samples.isEmpty }) { gate.wait() }
+        if heard.lock.withLock({ heard.samples.isEmpty }) { holding.signal(); gate.wait() }
         heard.add(piece, host)
     })
     let said = (0..<(48_000 * 12)).map { Float($0) }
-    feed(pipe, said, size: 512, from: 1)
+    // The reader holds the first piece before the rest comes. Waking up later, to a full pipe, it would free a slot
+    // for sound that comes after what was lost.
+    feed(pipe, Array(said.prefix(512)), size: 512, from: 1)
+    let held = holding.wait(timeout: .now() + 10) == .success
+    feed(pipe, Array(said.dropFirst(512)), size: 512, from: 1)
     gate.signal()
     pipe.drain()
+    #expect(held)
     #expect(pipe.dropped > 0)
     #expect(heard.samples.count >= 48_000 * 10)
     #expect(heard.samples == Array(said.prefix(heard.samples.count)))
