@@ -8,7 +8,7 @@ import SwiftUI
 /// right pane of System Settings. Shown at launch only on a fresh install or when something is missing; the menu's
 /// Setup… opens it any time.
 @MainActor
-final class FirstRun {
+final class FirstRun: NSObject, NSWindowDelegate {
     static let shared = FirstRun()
     private var window: NSWindow?
 
@@ -29,6 +29,7 @@ final class FirstRun {
                              styleMask: [.titled, .closable, .fullSizeContentView], backing: .buffered, defer: false)
             w.title = "Set up Larynx"
             w.isReleasedWhenClosed = false
+            w.delegate = self
             w.contentView = NSHostingView(rootView: FirstRunView())
             w.center()
             window = w
@@ -38,7 +39,10 @@ final class FirstRun {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    func close() { FirstRunModel.shared.stop(); window?.close() }
+    func close() { window?.close() }
+
+    /// Done, the red button and ⌘W all end here: the level meter lets go of the microphone however the window closes.
+    func windowWillClose(_ notification: Notification) { FirstRunModel.shared.stop() }
 }
 
 @MainActor
