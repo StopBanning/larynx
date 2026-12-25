@@ -73,7 +73,7 @@ final class HistoryModel: ObservableObject {
 
     func reload() {
         guard let history else { return }
-        all = history.recent(limit: 5000)
+        all = history.list(limit: 5000)
         fixes = history.corrections().mapValues(\.text)
         stats = Self.stats(all)
         search()

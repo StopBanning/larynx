@@ -218,6 +218,10 @@ public final class History: @unchecked Sendable {
 
     public func recent(limit: Int = 10) -> [Row] { (try? query(nil, limit: limit)) ?? [] }
 
+    /// `recent` without each dictation's steps and timing (left empty), for lists that don't show them: reading those
+    /// was nine tenths of the time the History window took to open (102 ms against 11 for 5,000 dictations).
+    public func list(limit: Int) -> [Row] { (try? query(nil, limit: limit, details: false)) ?? [] }
+
     /// Adds a flag to a saved dictation ("undone" after "scratch that").
     public func addFlag(_ flag: String, to id: String) {
         try? withDB { db in
@@ -282,10 +286,10 @@ public final class History: @unchecked Sendable {
         }
     }
 
-    private func query(_ search: String?, limit: Int) throws -> [Row] {
+    private func query(_ search: String?, limit: Int, details: Bool = true) throws -> [Row] {
         var rows: [Row] = []
         try withDB { db in
-            let columns = "d.id, d.time, d.app, d.mode, d.engine, d.raw, d.text, d.steps, d.audioSeconds, d.totalMs, d.delivery, d.audioPath, d.flags, d.timing"
+            let columns = "d.id, d.time, d.app, d.mode, d.engine, d.raw, d.text, \(details ? "d.steps" : "NULL"), d.audioSeconds, d.totalMs, d.delivery, d.audioPath, d.flags, \(details ? "d.timing" : "NULL")"
             let match = search.map(Self.ftsQuery) ?? ""
             let sql = match.isEmpty
                 ? "SELECT \(columns) FROM dictations d ORDER BY d.time DESC LIMIT ?"
