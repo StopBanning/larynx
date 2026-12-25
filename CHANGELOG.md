@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Your words arrive sooner after you let go of the key.** The microphone hands over its sound in pieces of about
+  10 ms instead of 100, so Larynx no longer waits so long to be sure it has your last word.
+- **A slow app, the end sound and the pill no longer hold up your words.** Transcription starts before any of them,
+  and an app that doesn't answer is given up on after a quarter of a second. A text field that doesn't say whether
+  it holds a password is treated as if it does.
+- **The first dictation after a start is no slower than the next**, and pressing the talk key while the speech model
+  is still loading says so instead of doing nothing.
+- **History opens faster** with a long history.
+- **Setup's microphone goes off however you close its window.** The red button left it on.
+- **Windows (beta):** you can talk again straight away while the last dictation is still finishing, or while a
+  meeting is being transcribed; what happens while the tray menu is open is no longer missed; a meeting left
+  recording while the computer sleeps isn't filled up with silence.
+
 ## 0.9.0 (Dec 21, 2026): "Under load"
 
 Three weeks of daily dictation and a bug sweep of the whole project. Dictation holds up on a busy Mac: the first and

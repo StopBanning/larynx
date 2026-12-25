@@ -40,6 +40,8 @@ pub struct Cut {
 pub struct Segmenter {
     pub cfg: Config,
     pub committed: usize,
+    /// Loudness of each whole frame so far, so a long recording isn't measured again from its start at every tick.
+    levels: Vec<f32>,
 }
 
 fn secs(s: f32) -> usize {
@@ -52,19 +54,23 @@ pub fn frame_rms(audio: &[f32]) -> Vec<f32> {
 
 impl Segmenter {
     pub fn new(cfg: Config) -> Self {
-        Segmenter { cfg, committed: 0 }
+        Segmenter { cfg, committed: 0, levels: Vec::new() }
     }
 
-    /// The next segment that can be sent, if any. Call as audio grows; each returned cut advances `committed`.
+    /// The next segment that can be sent, if any. Call as the same audio grows; each returned cut advances `committed`.
     pub fn next_cut(&mut self, audio: &[f32]) -> Option<Cut> {
-        let c = &self.cfg;
+        let c = self.cfg;
         let start = self.committed;
         let latest = audio.len().checked_sub(secs(c.right_context))?;
         if latest < start + secs(c.min_segment) {
             return None;
         }
         let rms = frame_rms(&audio[start..]);
-        let threshold = silence_threshold(&frame_rms(audio));
+        let measured = self.levels.len() * FRAME;
+        self.levels.extend(frame_rms(&audio[measured..audio.len() / FRAME * FRAME]));
+        let mut levels = self.levels.clone();
+        levels.extend(frame_rms(&audio[audio.len() / FRAME * FRAME..]));
+        let threshold = silence_threshold(&levels);
         let first = secs(c.min_segment) / FRAME;
         let last = (latest - start) / FRAME;
         let need = (secs(c.min_pause) / FRAME).max(1);
@@ -340,6 +346,28 @@ mod tests {
         if let Some(cut) = seg.next_cut(&audio) {
             assert!(cut.end >= secs(2.0));
         }
+    }
+
+    #[test]
+    fn cuts_are_the_same_however_often_it_looks() {
+        // Speech with pauses, looked at every 33 ms as the app does, against a fresh look at the same moment.
+        let mut audio: Vec<f32> = Vec::new();
+        for part in 0..12 {
+            let loud = if part % 3 == 2 { 0.002 } else { 0.05 + part as f32 * 0.01 };
+            audio.extend((0..secs(1.1)).map(|i| (i as f32 * 0.21).sin() * loud));
+        }
+        let mut seg = Segmenter::new(Config::default());
+        let (mut len, mut cuts) = (0, 0);
+        while len < audio.len() {
+            len = (len + 528).min(audio.len());
+            let mut fresh = Segmenter::new(Config::default());
+            fresh.committed = seg.committed;
+            let cut = seg.next_cut(&audio[..len]);
+            assert_eq!(cut, fresh.next_cut(&audio[..len]));
+            cuts += cut.is_some() as usize;
+        }
+        assert!(cuts >= 2, "{cuts} cuts");
+        assert_eq!(seg.levels, frame_rms(&audio[..seg.levels.len() * FRAME]));
     }
 
     fn tok(p: &str, t: f32) -> Token {
