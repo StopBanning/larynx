@@ -234,9 +234,6 @@ func chosenTalkKeys(settings: Settings = .shared) -> [Hotkey.Key] {
             }
             return
         }
-        NSSound(named: "Pop")?.play()
-        setStatus("Transcribing...")
-        Pill.shared.transcribing()
         let mode = CleanupMode.forApp(bundleID: app?.bundleIdentifier)
         // Written to disk alongside transcription, not before it: the save takes tens of milliseconds (now and then
         // a second on a busy disk), and once it's done a crash can't lose the words. Only a crash in those first
@@ -246,11 +243,19 @@ func chosenTalkKeys(settings: Settings = .shared) -> [Hotkey.Key] {
             History.shared.begin(samples: samples, app: bundleID, mode: mode, privateField: privateField)
         }
         session.timing.waitMs = ms(since: keyUp)
+        // Transcription starts before the sound and the pill: on a busy Mac those held the main thread, and the words
+        // with it, for 0.15 s in one dictation of ten and now and then for seconds (Dec 24).
+        let screen = session.contextTerms, style = session.style
+        let words = Task.detached(priority: .userInitiated) {
+            try await finish(samples, clean: wantsClean, mode: mode, style: style, screenTerms: screen ?? [])
+        }
+        NSSound(named: "Pop")?.play()
+        setStatus("Transcribing...")
+        Pill.shared.transcribing()
         Task {
             defer { session.reset() }
             do {
-                let screen = session.contextTerms
-                var result = try await finish(samples, clean: wantsClean, mode: mode, style: session.style, screenTerms: screen ?? [])
+                var result = try await words.value
                 let finished = Date()
                 session.timing.asrMs = result.asrMs
                 session.timing.cleanMs = result.totalMs - result.asrMs

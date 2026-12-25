@@ -32,11 +32,24 @@ public enum Privacy {
         guard AXUIElementCopyAttributeValue(appElement, kAXFocusedUIElementAttribute as CFString, &value) == .success,
               let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return false }
         let element = value as! AXUIElement
-        for attribute in [kAXRoleAttribute, kAXSubroleAttribute] {
+        // Longer than the other reads: a field that is only slow should still get to say what it is.
+        AXUIElementSetMessagingTimeout(element, 1)
+        func read(_ attribute: String) -> Answer {
             var v: CFTypeRef?
-            if AXUIElementCopyAttributeValue(element, attribute as CFString, &v) == .success, (v as? String) == "AXSecureTextField" { return true }
+            let err = AXUIElementCopyAttributeValue(element, attribute as CFString, &v)
+            return err == .cannotComplete ? .noAnswer : .is(err == .success ? v as? String : nil)
         }
-        return false
+        let role = read(kAXRoleAttribute)
+        if role == .noAnswer { return true }
+        return isSecret(role: role, subrole: read(kAXSubroleAttribute))
+    }
+
+    /// What a field said when asked: its answer (nil when it has none), or nothing before the time ran out.
+    enum Answer: Equatable { case `is`(String?), noAnswer }
+
+    /// A password field, or a field that didn't answer in time: it can't be told from one, so its words are not kept.
+    static func isSecret(role: Answer, subrole: Answer) -> Bool {
+        [role, subrole].contains { $0 == .noAnswer || $0 == .is("AXSecureTextField") }
     }
 }
 
