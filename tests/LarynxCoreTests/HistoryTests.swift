@@ -211,6 +211,20 @@ private let tone: [Float] = (0..<16_000).map { sinf(Float($0) * 0.05) * 0.2 }
     for type in Inserter.concealedTypes { #expect(board.types?.contains(type) != true) }
 }
 
+/// The History window lists thousands of dictations and shows neither the steps nor the timing of any.
+@Test func theHistoryListIsTheSameWithoutTheStepsAndTiming() throws {
+    let f = try HistoryFixture()
+    for text in ["Book the table.", "Send the deck."] {
+        let pending = f.history.begin(samples: tone, app: "com.example.app", mode: .ai, privateField: false)
+        f.history.complete(pending, transcript: f.transcript(text), delivery: "inserted", timing: History.Timing(asrMs: 80))
+    }
+    let full = f.history.recent(), list = f.history.list(limit: 10)
+    #expect(full.allSatisfy { $0.timing != nil })
+    #expect(list.map(\.id) == full.map(\.id) && list.map(\.text) == full.map(\.text) && list.map(\.audioPath) == full.map(\.audioPath))
+    #expect(list.allSatisfy { $0.timing == nil && $0.steps.isEmpty })
+    #expect(f.history.list(limit: 1).count == 1)
+}
+
 @Test func undoneDictationsAreFlaggedOnce() throws {
     let f = try HistoryFixture()
     let pending = f.history.begin(samples: tone, app: "com.example.app", mode: .ai, privateField: false)

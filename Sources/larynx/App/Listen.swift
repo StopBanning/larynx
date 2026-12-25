@@ -69,7 +69,22 @@ func chosenTalkKeys(settings: Settings = .shared) -> [Hotkey.Key] {
     Hotkey.talkKeys(saved: settings.string(.keys), fallback: listenKeys)
 }
 
+/// Runs a made-up sentence through the cleanup, so its rules are ready before the first dictation (28 to 114 ms for the
+/// first one after a launch, 7 after that).
+func warmCleanup() {
+    Task.detached(priority: .utility) {
+        let text = "So, um, I think we should meet on Tuesday at five thirty, no, six, and bring twenty two copies."
+        let sample = Transcript(text: text, raw: text, engine: engine.rawValue, mode: .standard, audioSeconds: 1, asrMs: 0,
+                                rewriteMs: 0, totalMs: 0, rewrite: "off", rewritten: false)
+        let context = Pipeline.Context(tidy: true, rewrite: false, forceRewrite: false, snippets: Snippets.load(), dictionary: Dictionary.load(),
+                                       caseTerms: [], screenTerms: [], settings: Settings.shared.snapshot(), style: .casual)
+        _ = await Pipeline().run(sample, context: context)
+        _ = Vocabulary.isEnglish("copies")
+    }
+}
+
 @MainActor func runListen(keys: [Hotkey.Key]) async {
+    _ = Loader.shared.task  // loads (the first time, downloads) while you answer the permission questions
     setStatus("Asking for permissions...")
     guard await requestMicrophone() else { setStatus("Microphone access refused"); log("microphone access was refused"); return }
     if !Hotkey.canListen {
@@ -84,21 +99,6 @@ func chosenTalkKeys(settings: Settings = .shared) -> [Hotkey.Key] {
         setStatus("Needs Input Monitoring permission")
         try? await Task.sleep(nanoseconds: 1_000_000_000)
     }
-    setStatus("Loading speech model...")
-    // A failed download or load tries again by itself (10 s, 30 s, then every 2 minutes) and says so.
-    var attempt = 0
-    while true {
-        do { try await Loader.shared.task.value; ModelLoadFailure.shared.current = nil; break } catch {
-            attempt += 1
-            let wait = attempt == 1 ? 10 : attempt == 2 ? 30 : 120
-            ModelLoadFailure.shared.current = (ModelSetup.plainReason(error), Date().addingTimeInterval(Double(wait)))
-            log("speech model failed to load (try \(attempt)), trying again in \(wait) s: \(error)")
-            setStatus("Model failed to load: trying again in \(wait) s. Check the internet connection")
-            try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
-            Loader.shared.retry()
-        }
-    }
-    _ = Loader.shared.vocabulary  // starts loading in the background
     if inApp { Task { @MainActor in MeetingController.shared.recoverCutOff() } }
     if inApp { switchAppsBackAtQuit() }
 
@@ -109,7 +109,14 @@ func chosenTalkKeys(settings: Settings = .shared) -> [Hotkey.Key] {
     if inApp { recorder.warmSeconds = { Double(Settings.shared.string(.micWarm)) ?? 30 } }
     recorder.deviceUID = { Settings.shared.string(.micDevice) }
     let keys = withProfessionalKey(keys)
+    var modelReady = false
     let hotkey = Hotkey(keys: keys, onDown: {
+        guard modelReady else {
+            // The first start after an update can take a minute or more. The key did nothing at all until then.
+            log("dictation key: the speech model is still loading")
+            if inApp { Pill.shared.message("Still loading the speech model. Try again in a moment", symbol: "hourglass", seconds: 2) }
+            return
+        }
         // A dictation during a meeting is for another app, not the meeting: the meeting's microphone side pauses.
         if inApp { DispatchQueue.main.async { MeetingController.shared.setDictating(true) } }
         let session = ListenSession(target: NSWorkspace.shared.frontmostApplication)
@@ -383,6 +390,23 @@ func chosenTalkKeys(settings: Settings = .shared) -> [Hotkey.Key] {
     Inserter.note = { log($0) }
     hotkey.onTapRestarted = { why in log("key listener: macOS switched it off (\(why)); switched back on") }
     activeHotkey = hotkey
+    setStatus("Loading speech model...")
+    // A failed download or load tries again by itself (10 s, 30 s, then every 2 minutes) and says so.
+    var attempt = 0
+    while true {
+        do { try await Loader.shared.task.value; ModelLoadFailure.shared.current = nil; break } catch {
+            attempt += 1
+            let wait = attempt == 1 ? 10 : attempt == 2 ? 30 : 120
+            ModelLoadFailure.shared.current = (ModelSetup.plainReason(error), Date().addingTimeInterval(Double(wait)))
+            log("speech model failed to load (try \(attempt)), trying again in \(wait) s: \(error)")
+            setStatus("Model failed to load: trying again in \(wait) s. Check the internet connection")
+            try? await Task.sleep(nanoseconds: UInt64(wait) * 1_000_000_000)
+            Loader.shared.retry()
+        }
+    }
+    modelReady = true
+    _ = Loader.shared.vocabulary  // starts loading in the background
+    warmCleanup()
     setStatus(Inserter.isTrusted ? "Ready" : "Ready (needs Accessibility to paste)")
     var ready = "ready: hold " + keys.map(\.label).joined(separator: " or ") + ", speak, release"
     if hotkey.doubleTapLocks { ready += "; double-tap for hands-free" }
@@ -499,10 +523,10 @@ enum Undo {
 /// recent dictations into the same app, turned into names and terms. Logged as counts and times only, never text.
 @MainActor func startContext(for session: ListenSession) {
     let app = session.target
-    let recent = History.shared.recent(limit: 20)
-        .filter { $0.app == app?.bundleIdentifier && Date().timeIntervalSince($0.time) < 1800 }.map(\.text)
     Task.detached {
         let started = Date()
+        let recent = History.shared.list(limit: 20)
+            .filter { $0.app == app?.bundleIdentifier && Date().timeIntervalSince($0.time) < 1800 }.map(\.text)
         guard let ctx = ScreenContext.gather(app: app) else { return }
         let terms = ContextTerms.extract([String(ctx.before.suffix(600))] + recent + [ctx.windowTitle, ctx.after, ctx.visible],
                                          isEnglish: { Vocabulary.isEnglish($0) })
