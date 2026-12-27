@@ -131,6 +131,18 @@ func addContextShadow(_ result: inout Transcript, screen: [String]?) async {
     result.steps.insert(Step(stage: "shadow:context", before: text, after: proposal, applied: false), at: cutAt ?? result.steps.count)
 }
 
+/// Restarts the rules left ("it's really it was really good"), in shadow: what the small tagger would cut is recorded
+/// as `shadow:restart`, never applied. Worked out after the paste, so it can't slow one down. Does nothing unless its
+/// model is on this Mac (`RestartTagger`).
+func addRestartShadow(_ result: inout Transcript, tagger: RestartTagger = .shared) async {
+    guard !verbatim, result.snippet == nil, !result.text.isEmpty, tagger.isInstalled,
+          !result.steps.contains(where: { $0.stage.hasPrefix("language:") }) else { return }
+    let started = Date()
+    let proposal = await tagger.proposal(result.text)
+    if let why = await tagger.failure { log("restart shadow: the model can't be used: \(why)"); return }
+    log("restart shadow: \(proposal == nil ? "same" : "changed") in \(ms(since: started)) ms")
+    if let proposal { result.steps.append(Step(stage: "shadow:restart", before: result.text, after: proposal, applied: false)) }
+}
 
 /// Shadow test (Dec 11): the same speech model on the recording as it was and with `extra`, the audio from just after
 /// the key came up. Recorded only when the words differ; the paste is never changed. Logs "same" or "changed" each

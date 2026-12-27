@@ -20,6 +20,7 @@ cp LICENSE packaging/CREDITS.md "$LIC/"
 mkdir -p "$APP/Contents/Resources/fonts"
 cp packaging/fonts/PaperMono.ttf "$APP/Contents/Resources/fonts/"
 cp packaging/fonts/OFL.txt "$LIC/PaperMono-OFL.txt"
+cp packaging/HEX-LICENSE.txt "$LIC/Hex-LICENSE.txt"
 cp .build/checkouts/FluidAudio/LICENSE "$LIC/FluidAudio/"
 cp -R .build/checkouts/FluidAudio/ThirdPartyLicenses "$LIC/FluidAudio/"
 cat > "$APP/Contents/Info.plist" <<PLIST

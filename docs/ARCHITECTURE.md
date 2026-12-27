@@ -49,6 +49,7 @@ Three Swift targets: `LarynxText` (the text rules, Foundation only, builds on Wi
 | `Vocabulary.swift`, `Learner.swift` | Your words, and learning new ones from your fixes |
 | `Doubt.swift` | Which words the model was unsure of |
 | `Context.swift`, `ContextWords.swift` | Names in the text field you are dictating into, to settle sound-alike words (shadow) |
+| `Restart/` | Restarts the rules miss, found by a small tagger and a strict filter (shadow; only where its model has been put in `models/restart-tagger`) |
 | `History.swift`, `Privacy.swift` | Local history (SQLite, full-text search), the crash spool, and what is never stored |
 | `Golden.swift` | Your own recordings with what you meant, as a private benchmark |
 | `HistoryFix.swift` | A fix made in the History window: saved, and turned into a lesson when it is safe to learn |

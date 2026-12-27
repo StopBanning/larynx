@@ -508,7 +508,13 @@ case "golden":
         print("larynx golden add <id> [--text ...] | remove <id> | list [--text] | candidates [--apply] | sample [--n 60] | label"); exit(2)
     }
     exit(0)
-case "tidy":
+case "tidy": Task { await runTidy() }
+default: print(usage); exit(args.isEmpty || args.first == "--help" || args.first == "-h" ? 0 : 2)
+}
+}
+
+/// `larynx tidy "<text>"`: the cleanup rules on a text.
+func runTidy() async {
     let mode = option("--mode").flatMap(CleanupMode.init(rawValue:)) ?? .standard
     let style = option("--style").flatMap(Style.init(rawValue:)) ?? .casual
     let stutter = option("--stutter").flatMap(StutterCleanup.init(rawValue:)) ?? .normal
@@ -516,7 +522,8 @@ case "tidy":
     if args.contains("--stdin") {
         while let line = readLine() {
             guard let data = line.data(using: .utf8), let text = try? JSONDecoder().decode(String.self, from: data) else { print("null"); continue }
-            let out = Tidy.apply(text, mode: mode, style: style, stutter: stutter)
+            var out = Tidy.apply(text, mode: mode, style: style, stutter: stutter)
+            if args.contains("--restarts") { out = await RestartTagger.shared.proposal(out) ?? out }  // for measuring it
             print(String(decoding: try! JSONEncoder().encode(out), as: UTF8.self))
         }
         exit(0)
@@ -526,10 +533,9 @@ case "tidy":
     // --shadow: also what each shadow rule would make of it.
     if args.contains("--shadow") {
         for rule in Tidy.shadowRules { let p = rule.apply(tidied); if p != tidied { print("shadow:\(rule.name): \(p)") } }
+        if let p = await RestartTagger.shared.proposal(tidied) { print("shadow:restart: \(p)") }
     }
     exit(0)
-default: print(usage); exit(args.isEmpty || args.first == "--help" || args.first == "-h" ? 0 : 2)
-}
 }
 
 /// `larynx listen --feed <audio>`: one dictation from a file through the listen path's spool, pipeline and history,
@@ -551,7 +557,8 @@ func runFeed(_ path: String) async {
         if let delay = Int(ProcessInfo.processInfo.environment["LARYNX_TEST_DELAY_MS"] ?? "") {
             try await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
         }
-        let result = try await finish(samples, clean: wantsClean, mode: mode)
+        var result = try await finish(samples, clean: wantsClean, mode: mode)
+        await addRestartShadow(&result)
         let pending = await saving.value
         // --deliver: paste through the real delivery path, but only into the test capture window
         // (LARYNX_CAPTURE_PID), never into another app. The clipboard is put back afterwards whatever happens.
