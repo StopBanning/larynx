@@ -321,6 +321,7 @@ func warmCleanup() {
                 let pending = await saving.value
                 if ms(since: saveWait) > 100 { log("the save to History finished \(ms(since: saveWait)) ms after the words were delivered") }
                 await addContextShadow(&result, screen: screen)
+                if !privateField { await addRestartShadow(&result) }
                 if !privateField { await addTailShadow(&result, samples: samples, extra: await afterRelease?.value) }
                 // Off the main thread: encoding the kept audio and writing the row take 15-50 ms, and the talk key is
                 // heard on the main thread.

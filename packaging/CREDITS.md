@@ -23,6 +23,10 @@ Notes:
   original's terms, so Larynx labels them non-commercial in Settings and the menu.
 - Parakeet Unified is licensed by NVIDIA Corporation under the NVIDIA Open Model License. Its conversion is also
   tagged CC BY 4.0; the NVIDIA licence is the one that applies.
+- An experiment that records restarts the rules miss can read Hex's cleanup tagger
+  ([CleanupTaggerV3.1](https://github.com/anomalyco/hex/releases/tag/model-cleanup-tagger-3), Apache 2.0, built on
+  [jhu-clsp/ettin-encoder-32m](https://huggingface.co/jhu-clsp/ettin-encoder-32m)). Larynx neither ships nor downloads it:
+  it does something only if you put the model in place yourself.
 - The on-device AI rewrite uses Apple's Foundation Models framework, part of macOS. Larynx downloads nothing for it.
 
 ## Code compiled into Larynx
@@ -31,6 +35,7 @@ Notes:
 | --- | --- | --- |
 | [FluidAudio](https://github.com/FluidInference/FluidAudio) (runs the models on the Neural Engine) | Apache 2.0 | `FluidAudio/LICENSE` |
 | Code that FluidAudio includes (fastcluster, NeMo text processing, word lists and others) | BSD, MIT, Apache 2.0, each listed | `FluidAudio/ThirdPartyLicenses/` |
+| [Hex](https://github.com/anomalyco/hex) by Christopher Langton (the tokenizer and decoder in `Sources/LarynxCore/Restart` are adapted from it) | MIT | `Hex-LICENSE.txt` |
 
 ## Data
 
