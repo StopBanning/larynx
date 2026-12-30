@@ -14,6 +14,10 @@
 - **Windows (beta):** you can talk again straight away while the last dictation is still finishing, or while a
   meeting is being transcribed; what happens while the tray menu is open is no longer missed; a meeting left
   recording while the computer sleeps isn't filled up with silence.
+- **Setup no longer gets stuck waiting for Input Monitoring.** On macOS 27 switching on Accessibility covers Input
+  Monitoring too, and Larynx may never appear in that list, but the running copy kept being told no until it was
+  restarted by hand. Larynx now restarts itself once when Accessibility is switched on, and setup carries on. The
+  setup window asks for Accessibility first and says why the other list can be empty.
 
 ## 0.9.0 (Dec 21, 2026): "Under load"
 
